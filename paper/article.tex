@@ -1,0 +1,6954 @@
+\documentclass[twoside,11pt]{article}
+\usepackage{amsthm}
+
+\newtheorem{assumption}{Assumption}
+
+\usepackage[english]{babel}
+\usepackage{xeCJK}
+\usepackage{ctex}
+\usepackage{caption}
+\usepackage{tabularx}
+\usepackage[many]{tcolorbox}
+
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{amssymb}
+\usepackage{tikz-cd}
+\usepackage{soul}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{jmlr2e}
+
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\W}{\mathcal{W}}
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\D}{\mathrm{D}}
+\newcommand{\I}{\mathcal{I}}
+
+\newcommand{\lr}[1]{\left(#1\right)}
+\newcommand{\abs}[1]{\left|#1\right|}
+\newcommand{\dangle}[1]{\left\langle#1\right\rangle}
+\newcommand{\indep}{\perp\!\!\!\perp}
+
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+
+\begin{document}
+
+
+\begin{abstract}
+Scientific prediction problems often combine a low-dimensional
+structural model with flexible, data-adaptive components.
+We study parameter estimation in a stochastic differential
+equation (SDE) whose drift consists of a prespecified
+parametric component and an unknown nuisance component.
+Our objective is to estimate the structural parameter while
+allowing the nuisance functions to be learned using flexible
+machine learning methods.
+
+A central difficulty is that the nuisance targets are
+conditional expectations indexed by the unknown structural
+parameter. Consequently, nuisance estimation and parameter
+estimation are intrinsically coupled, and updating the
+parameter along an iterative optimization path introduces
+additional empirical-process dependence. To address this
+difficulty, we construct a parameter-dependent orthogonal
+score and develop a cross-fitted iterative estimator that
+updates the nuisance functions at each parameter iterate.
+
+We establish Neyman orthogonality of the proposed score and
+derive convergence guarantees for the resulting estimator
+under high-frequency observations from independent stationary
+trajectories with within-trajectory dependence. Under
+regularity, entropy, nuisance estimation-rate, and explicit
+third-order weighted discretization-bias conditions, we prove
+that the terminal empirical score satisfies
+$\|\hat{\Psi}_T\|_2
+=o_P(N^{-1/2}\Delta t_N^{3/2})$.
+
+Moreover, we establish the asymptotic normality of the
+structural parameter estimator:
+\[
+\sqrt{N}\,\sigma_N^{-1}(\hat{\theta}_T-\theta_0)
+\xrightarrow{d}\mathcal{N}(0,I_{d_\theta}),
+\]
+where $\sigma_N^2$ is the asymptotic covariance matrix
+defined in the main text.
+
+The proposed framework connects orthogonal estimation with
+structured continuous-time stochastic modeling. The results
+provide a theoretical basis for inference on structural
+parameters in the presence of flexible nuisance components;
+improvements in out-of-sample predictive risk are not assumed
+to follow from orthogonality alone.
+\end{abstract}
+
+
+\section{Introduction}
+\label{sec:introduction}
+
+Combining scientific knowledge with flexible machine learning
+is an important strategy for modeling complex dynamical systems.
+However, when a structured model and a flexible component are
+trained jointly using a conventional prediction loss, the
+flexible component may absorb the explanatory role of the
+structured component, making its parameters difficult to
+identify reliably.
+
+Double/debiased machine learning (DML) addresses a related
+statistical challenge through Neyman-orthogonal scores and
+sample splitting or cross-fitting
+\citep{chernozhukov2018double}. Subsequent work has developed
+automatic debiasing procedures based on learning Riesz
+representers \citep{chernozhukov2022riesznet}. Our motivation
+is to adapt these ideas to structured prediction rather than
+causal inference. In particular, the nuisance estimation
+target in our setting depends on the unknown structural
+parameter, motivating an estimation procedure that updates
+the nuisance functions along the parameter iteration.
+
+We study this problem in a stochastic differential equation
+(SDE) framework, where high-frequency observations introduce
+additional challenges arising from temporal dependence and
+numerical discretization. We develop a cross-fitted iterative
+estimator and establish convergence results for its empirical
+score and structural parameter under explicit regularity,
+identification, nuisance estimation, and discretization-bias
+conditions.
+
+The contributions are threefold:
+\begin{enumerate}
+    \item We construct an orthogonal estimating equation
+    for a structured SDE model with parameter-dependent
+    nuisance functions.
+
+    \item We develop an iterative cross-fitted procedure
+    that updates the nuisance estimators along the parameter
+    estimation path.
+
+    \item We establish score convergence and asymptotic
+    results for the structural parameter under suitable
+    conditions on nuisance estimation, temporal dependence,
+    and discretization bias.
+\end{enumerate}
+
+The remainder of the paper is organized as follows.
+Section~\ref{sec:model} introduces the stochastic model
+and observation scheme. Section~\ref{sec:orthogonal-score}
+constructs the orthogonal score and derives its Jacobian.
+Section~\ref{sec:estimation} presents the iterative
+estimation procedure. Section~\ref{sec:main-results}
+states the assumptions and establishes the main theoretical
+results. Technical proofs are collected in the appendix.
+
+
+\section{Model and Statistical Setup}
+\label{sec:model}
+
+We consider the stochastic differential equation
+\begin{equation}
+\label{eq:SDE}
+    dY_t
+    =
+    f(Y_t,D_t,Z_t;\theta_0)\,dt
+    +g(Z_t)\,dt
+    +dB_t,
+\end{equation}
+where $\theta_0\in\Theta\subseteq\mathbb R^{d_\theta}$
+is the unknown structural parameter, $f$ is a prespecified
+function, $g$ is an unknown nuisance function, and $B_t$
+is a standard Brownian motion. Write
+$X_t=(Y_t,D_t,Z_t)$.
+
+Let $(\Omega,\mathcal A,\mathbb P)$ be the underlying
+probability space equipped with a filtration
+$(\mathcal F_t)_{t\geq0}$ satisfying the usual conditions.
+The filtration represents information available up to
+time $t$. We assume that $X_t$ and $B_t$ are adapted to
+this filtration and that $B_t$ is a Brownian motion with
+respect to $(\mathcal F_t)$. In particular,
+$\mathcal F_t$ may contain the past values of $Y$, but
+not future values of the response process.
+
+We assume that the entire path of $B$ is independent of
+the entire paths of $(D,Z)$. Define the initially enlarged
+filtration
+\begin{equation}
+\label{eq:enlarged-filtration}
+    \mathcal F_t^+
+    :=
+    \mathcal F_t
+    \vee
+    \sigma(D_u,Z_u:u\geq0),
+    \qquad t\geq0.
+\end{equation}
+As part of the model setup, we require $B$ to remain a
+Brownian motion with respect to $(\mathcal F_t^+)$. In particular, Brownian increments are
+independent of the enlarged past, but are not assumed
+independent of the response trajectory over the same
+observation interval.
+
+We observe $K$ independent trajectories of $X$, where
+$K$ is fixed. Each trajectory is divided into
+$n=N/K$ consecutive observation intervals of length
+$\Delta t_N$, where $N$ is assumed divisible by $K$.
+Let $W_i$ denote the observed data on the $i$-th interval,
+and let $I_k$ denote the indices belonging to the
+$k$-th trajectory. Thus,
+\[
+    |I_k|=n,\qquad
+    \bigcup_{k=1}^K I_k=\{1,\ldots,N\},
+\]
+and the sets $I_1,\ldots,I_K$ form a partition. In
+particular,
+\[
+    \sigma(W_i:i\in I_k)
+    \indep
+    \sigma(W_i:i\in I_k^c).
+\]
+Observations within a trajectory may be dependent.
+
+\begin{assumption}[Strict Stationarity]
+\label{assump:Strict Stationarity}
+The process $X_t=(Y_t,D_t,Z_t)$ is strictly stationary
+on each trajectory, with the same law across trajectories.
+Consequently, every observation segment of length
+$\Delta t_N$ has the same marginal distribution, denoted
+by $P_N$. We write $\mathbb E_{P_N}$ for expectation
+under this distribution.
+\end{assumption}
+\section{Construction of the Orthogonal Score}
+\label{sec:orthogonal-score}
+
+For each observation interval, let $\mathcal I_1$ and
+$\mathcal I_2$ denote two numerical integration rules.
+Their specific choices are stated in
+Assumption~\ref{assimption:general assumption}.
+The score construction itself does not require these
+rules to be fixed to a particular numerical scheme.
+
+Let $Z_{\mathrm{obs}}$ denote the observed exogenous
+variables on an observation interval that are used by
+the numerical integration rules. For endpoint-based
+integration rules, this corresponds to
+$(Z_s,Z_{s+\Delta t_N})$.
+
+Integrating \eqref{eq:SDE} over an observation interval
+and introducing the numerical integration error gives
+\begin{equation}
+\label{eq:integral results}
+    \Delta Y
+    =
+    \mathcal I_1[f(W;\theta_0)]
+    +\mathcal I_1[g(Z)]
+    +R+\Delta B,
+\end{equation}
+where $\Delta Y$ and $\Delta B$ are the increments of
+$Y$ and $B$ over the interval, respectively, and
+\[
+\begin{aligned}
+R
+:={}&
+\int_s^{s+\Delta t_N}
+\bigl\{f(X_u;\theta_0)+g(Z_u)\bigr\}\,du\\
+&-\mathcal I_1[f(W;\theta_0)]
+-\mathcal I_1[g(Z)].
+\end{aligned}
+\]
+
+Since $\mathcal I_1[g(Z)]$ is measurable with respect
+to $Z_{\mathrm{obs}}$ and $B$ is Brownian with respect
+to the enlarged filtration, taking conditional
+expectations in \eqref{eq:integral results} yields
+\[
+\begin{aligned}
+\mathbb E_{P_N}[\Delta Y\mid Z_{\mathrm{obs}}]
+={}&
+\mathbb E_{P_N}
+\left[
+    \mathcal I_1[f(W;\theta_0)]
+    \mid Z_{\mathrm{obs}}
+\right]\\
+&+\mathcal I_1[g(Z)]
++\mathbb E_{P_N}[R\mid Z_{\mathrm{obs}}].
+\end{aligned}
+\]
+
+Define the first nuisance function by
+\begin{equation}
+\label{eq:epsilon0}
+\varepsilon_0(Z_{\mathrm{obs}};\theta)
+:=
+\mathbb E_{P_N}
+\left[
+    \Delta Y-\mathcal I_1[f(W;\theta)]
+    \mid Z_{\mathrm{obs}}
+\right].
+\end{equation}
+It follows that
+\begin{equation}
+\label{eq:fundmental substitution for Delta Y}
+\begin{aligned}
+&\Delta Y-\mathcal I_1[f(W;\theta_0)]
+-\varepsilon_0(Z_{\mathrm{obs}};\theta_0)\\
+&\qquad=
+R-\mathbb E_{P_N}[R\mid Z_{\mathrm{obs}}]
++\Delta B.
+\end{aligned}
+\end{equation}
+
+Define the second nuisance function by
+\begin{equation}
+\label{eq:G0}
+G_0(Z_{\mathrm{obs}};\theta)
+:=
+\mathbb E_{P_N}
+\left[
+    \mathcal I_2[\nabla_\theta f(W;\theta)]
+    \mid Z_{\mathrm{obs}}
+\right].
+\end{equation}
+Write
+\[
+    \eta_0(\cdot;\theta)
+    :=
+    \bigl(\varepsilon_0(\cdot;\theta),
+    G_0(\cdot;\theta)\bigr).
+\]
+Both nuisance functions depend on the candidate parameter
+$\theta$.
+
+For $\eta=(\varepsilon,G)$, define
+\[
+\begin{aligned}
+r(W;\theta,\varepsilon)
+&:=
+\Delta Y-\mathcal I_1[f(W;\theta)]
+-\varepsilon(Z_{\mathrm{obs}}),\\
+A(W;\theta,G)
+&:=
+-\mathcal I_2[\nabla_\theta f(W;\theta)]
++G(Z_{\mathrm{obs}}).
+\end{aligned}
+\]
+The score function is
+\begin{equation}
+\label{eq:score function}
+\psi(W;\theta,\eta)
+:=
+r(W;\theta,\varepsilon)A(W;\theta,G).
+\end{equation}
+We further write
+\[
+\begin{aligned}
+r_0(W;\theta)
+&:=r(W;\theta,\varepsilon_0(\cdot;\theta)),\\
+A_0(W;\theta)
+&:=A(W;\theta,G_0(\cdot;\theta)),\\
+\psi_0(W;\theta)
+&:=\psi(W;\theta,\eta_0(\cdot;\theta)).
+\end{aligned}
+\]
+
+\subsection{Neyman Orthogonality}
+
+By construction,
+\[
+\mathbb E_{P_N}[r_0(W;\theta)\mid Z_{\mathrm{obs}}]=0,
+\qquad
+\mathbb E_{P_N}[A_0(W;\theta)\mid Z_{\mathrm{obs}}]=0.
+\]
+These identities imply the following orthogonality
+property.
+
+\begin{lemma}[Neyman Orthogonality]
+\label{lemma:neyman orthogonal}
+For any $\theta\in\Theta$, let
+\[
+\begin{aligned}
+\varepsilon_r
+&=\varepsilon_0(\cdot;\theta)+r\Delta\varepsilon,\\
+G_r
+&=G_0(\cdot;\theta)+r\Delta G,
+\end{aligned}
+\]
+where $\Delta\varepsilon$ and $\Delta G$ are measurable
+with respect to $Z_{\mathrm{obs}}$ and satisfy the
+necessary integrability conditions. Then
+\[
+\left.
+\frac{d}{dr}
+\mathbb E_{P_N}
+\left[\psi(W;\theta,(\varepsilon_r,G_r))\right]
+\right|_{r=0}
+=0.
+\]
+\end{lemma}
+
+The proof is given in Appendix
+\ref{appendix:neyman orthogonal}.
+
+\subsection{Jacobian Decomposition}
+
+Define
+\[
+J(W;\theta):=D_\theta\psi_0(W;\theta),
+\qquad
+J(\theta):=\mathbb E_{P_N}[J(W;\theta)],
+\]
+where $D_\theta$ differentiates the entire function
+$\psi_0(W;\theta)$, including the dependence of the
+nuisance functions on $\theta$.
+
+Let
+\[
+m(W;\theta,\eta)
+:=
+A(W;\theta,G)A(W;\theta,G)^T
+\]
+and define
+\[
+M(\theta)
+:=
+\mathbb E_{P_N}
+\left[
+A_0(W;\theta)A_0(W;\theta)^T
+\right].
+\]
+Also define
+\[
+\delta_\nabla(W;\theta)
+:=
+\mathcal I_1[\nabla_\theta f(W;\theta)]
+-\mathcal I_2[\nabla_\theta f(W;\theta)].
+\]
+
+Under the differentiability and integrability conditions
+of the assumptions,
+\[
+J(\theta)=M(\theta)+\mathcal R_J(\theta),
+\]
+where
+\[
+\begin{aligned}
+\mathcal R_J(\theta)
+={}&-
+\mathbb E_{P_N}
+\left[
+A_0(W;\theta)\delta_\nabla(W;\theta)^T
+\right]\\
+&-
+\mathbb E_{P_N}
+\left[
+r_0(W;\theta)
+\mathcal I_2[\nabla_\theta^2 f(W;\theta)]
+\right].
+\end{aligned}
+\]
+
+The proof is given in Appendix
+\ref{appendix:computation of jacobian}.
+\section{Cross-Fitted Iterative Estimation}
+\label{sec:estimation}
+
+For $k=1,\ldots,K$, train the nuisance estimator
+$\hat\eta_k(\cdot;\theta)$ using observations indexed
+by $I_k^c$. Its target is $\eta_0(\cdot;\theta)$.
+Initialize $\hat\theta_0\in\Theta$ and choose
+$\lambda_N>0$ and a deterministic iteration horizon $T$.
+
+At iteration $t$, evaluate each nuisance estimator at
+the current parameter value:
+\[
+\hat\eta_{k,t}
+:=
+\hat\eta_k(\cdot;\hat\theta_t)
+=
+(\hat\varepsilon_{k,t},\hat G_{k,t}).
+\]
+Define the fold-specific empirical score and matrix by
+\[
+\begin{aligned}
+\hat\Psi_{k,t}
+&:=
+\frac1n\sum_{i\in I_k}
+\psi(W_i;\hat\theta_t,\hat\eta_{k,t}),\\
+\hat M_{k,t}
+&:=
+\frac1n\sum_{i\in I_k}
+m(W_i;\hat\theta_t,\hat\eta_{k,t}).
+\end{aligned}
+\]
+Aggregate across folds:
+\[
+\hat\Psi_t
+:=
+\frac1K\sum_{k=1}^K\hat\Psi_{k,t},
+\qquad
+\hat M_t
+:=
+\frac1K\sum_{k=1}^K\hat M_{k,t}.
+\]
+The parameter update is
+\begin{equation}
+\label{eq:update formula}
+\hat\theta_{t+1}
+=
+\hat\theta_t-P_t\hat\Psi_t,
+\qquad
+P_t:=(\hat M_t+\lambda_N I)^{-1},
+\quad t=0,\ldots,T-1.
+\end{equation}
+The final estimator is $\hat\theta_T$.
+
+Although each nuisance estimator is trained using
+$I_k^c$, the selected estimator
+$\hat\eta_k(\cdot;\hat\theta_t)$ can depend on the
+evaluation fold through $\hat\theta_t$. The subsequent
+empirical-process analysis accounts for this dependence
+by controlling the relevant function classes uniformly
+over the parameter space.
+
+
+\section{Assumptions and Main Results}
+\label{sec:main-results}
+
+\subsection{Notation}
+
+Throughout this section, constants are independent of $N$,
+$\Delta t_N$, $k$, and $t$, unless otherwise specified.
+We write $a_N\lesssim b_N$ if
+$a_N\leq Cb_N$ for a constant $C$ independent of $N$,
+and $a_N\asymp b_N$ if both $a_N\lesssim b_N$ and
+$b_N\lesssim a_N$.
+
+For a scalar- or vector-valued function $q$, define
+\[
+\|q\|_{P_N,p}
+:=
+\left(
+\mathbb E_{P_N}\|q(W)\|_2^p
+\right)^{1/p},
+\]
+where the Euclidean norm is replaced by absolute value
+when $q$ is scalar-valued. For
+$\eta=(\varepsilon,G)$, define
+\[
+\begin{aligned}
+&\|\eta-\eta_0(\cdot;\theta)\|_{P_N,2}^2\\
+&\quad:=
+\mathbb E_{P_N}\Big[
+|\varepsilon(Z_{\mathrm{obs}})
+-\varepsilon_0(Z_{\mathrm{obs}};\theta)|^2\\
+&\qquad\qquad+
+\|G(Z_{\mathrm{obs}})
+-G_0(Z_{\mathrm{obs}};\theta)\|_2^2
+\Big].
+\end{aligned}
+\]
+
+For the $k$-th trajectory, let
+\[
+\mathbb E_{n,k}[q]
+:=
+\frac1n\sum_{i\in I_k}q(W_i),
+\qquad n=N/K,
+\]
+and define
+\[
+\mathbb G_{n,k}[q]
+:=
+\frac1{\sqrt n}\sum_{i\in I_k}
+\left(q(W_i)-\mathbb E_{P_N}[q(W)]\right).
+\]
+For the full sample, write
+\[
+\mathbb E_N[q]
+:=
+\frac1N\sum_{i=1}^Nq(W_i),
+\qquad
+\mathbb G_N[q]
+:=
+\frac1{\sqrt N}\sum_{i=1}^N
+\left(q(W_i)-\mathbb E_{P_N}[q(W)]\right).
+\]
+Thus,
+\[
+\mathbb E_N[q]-\mathbb E_{P_N}[q]
+=
+N^{-1/2}\mathbb G_N[q].
+\]
+
+For each $\theta\in\Theta$, let
+$\mathcal T_N(\theta)$ be the deterministic realization
+set of nuisance functions. Recall that
+$\hat\eta_k(\cdot;\theta)$ is trained on the observations
+indexed by $I_k^c$. Define
+\[
+\boxed{
+\Theta_{k,N}^{\mathrm{good}}
+:=
+\left\{
+\theta\in\Theta:
+\hat\eta_k(\cdot;\theta)\in\mathcal T_N(\theta)
+\right\}.
+}
+\]
+
+Conditional on the training observations indexed by $I_k^c$,
+define
+\[
+\begin{aligned}
+\mathcal F_{1,k,N}
+:=
+\big\{&
+\psi_j(W;\theta,\hat\eta_k(\cdot;\theta)):
+\\[-2pt]
+&\theta\in\Theta_{k,N}^{\mathrm{good}},
+\quad j=1,\ldots,d_\theta
+\big\},
+\end{aligned}
+\]
+and
+\[
+\begin{aligned}
+\mathcal F_{2,k,N}
+:=
+\big\{&
+m_{ij}(W;\theta,\hat\eta_k(\cdot;\theta)):
+\\[-2pt]
+&\theta\in\Theta_{k,N}^{\mathrm{good}},
+\quad i,j=1,\ldots,d_\theta
+\big\}.
+\end{aligned}
+\]
+Here $\psi_j$ denotes the $j$-th coordinate of the score
+and $m_{ij}$ denotes the $(i,j)$-th entry of $m$.
+For $l=1,2$, let
+\[
+F_{l,k,N}(W)
+:=
+\sup_{q\in\mathcal F_{l,k,N}}|q(W)|.
+\]
+The function classes and their envelopes are determined
+by the training observations in $I_k^c$.
+
+For two sigma-fields $\mathcal A$ and $\mathcal B$, let
+$\beta(\mathcal A,\mathcal B)$ denote their absolute
+regularity coefficient. Define
+\[
+\beta_X(\tau)
+:=
+\sup_{s\geq0}
+\beta\left(
+\sigma(X_u:0\leq u\leq s),
+\sigma(X_u:u\geq s+\tau)
+\right),
+\qquad \tau\geq0.
+\]
+For observations within any one trajectory, relabeled
+in temporal order as $W_1,\ldots,W_n$, define
+\[
+\beta_N(\ell)
+:=
+\sup_{1\leq s\leq n-\ell-1}
+\beta\left(
+\sigma(W_1,\ldots,W_s),
+\sigma(W_{s+\ell+1},\ldots,W_n)
+\right),
+\quad 0\leq\ell\leq n-2.
+\]
+
+\subsection{Assumptions}
+
+We impose the following conditions.
+
+\begin{assumption}
+\label{assimption:general assumption}
+\begin{enumerate}
+
+    \item
+    The parameter space $\Theta\subseteq\mathbb R^{d_\theta}$
+    is convex and bounded, and
+    \[
+    \theta_0\in\operatorname{int}(\Theta).
+    \]
+
+    \item
+    The functions $f$, $\nabla_\theta f$,
+    $\nabla_\theta^2 f$, and $\nabla_\theta^3 f$
+    are uniformly bounded over the state space and
+    $\theta\in\Theta$. The function $g$ is uniformly
+    bounded. Moreover, $f$ and $\nabla_\theta f$ are
+    Lipschitz continuous with respect to $X$, uniformly
+    over $\theta\in\Theta$, and $g$ is Lipschitz
+    continuous with respect to $Z$.
+
+    \item
+    For the theoretical results in this paper, we take
+    $\mathcal I_1$ to be the trapezoidal rule and
+    $\mathcal I_2$ to be the left-endpoint Euler rule.
+    Specifically, on $[s,s+\Delta t_N]$,
+    \[
+    \mathcal I_1[q]
+    =
+    \frac{\Delta t_N}{2}
+    (q_s+q_{s+\Delta t_N}),
+    \qquad
+    \mathcal I_2[q]
+    =
+    \Delta t_N q_s.
+    \]
+    These choices are made for the present theoretical
+    analysis and are not intrinsic restrictions of the
+    estimation framework. Other numerical integration
+    rules may be used, provided the corresponding
+    discretization-error and bias conditions are verified.
+
+    \item
+    The eigenvalues of $M(\theta)$ are uniformly bounded
+    below by $c_0\Delta t_N^2$ over $\Theta$, where
+    $c_0>0$ is a fixed constant.
+
+    \item
+    There exist constants $c_1>0$ and $t_0>0$,
+    independent of $N$, such that
+    \[
+    \mathbb E\|X_{s+u}-X_s\|_2
+    \leq c_1u^{1/2}
+    \]
+    uniformly over $s\geq0$ and $0<u\leq t_0$.
+
+    \item
+    For each $t=0,\ldots,T$, the nuisance estimators
+    satisfy the joint realization guarantee
+    \begin{equation}
+    \label{eq:joint nuisance realization}
+    \Pr\left(
+    \hat\theta_t\in\Theta_{k,N}^{\mathrm{good}}
+    \text{ for all }k=1,\ldots,K
+    \right)
+    \geq1-\Delta_N,
+    \end{equation}
+    where $\Delta_N$ is deterministic and
+    \[
+    \Delta_N=o((\log N)^{-1}).
+    \]
+    The guarantee is imposed separately for each
+    iteration index $t$.
+
+    Furthermore, for every $\theta\in\Theta$ and
+    $\eta=(\varepsilon,G)\in\mathcal T_N(\theta)$,
+    \[
+    \begin{aligned}
+    \sup_z\|G(z)\|_2
+    &\leq 2\sup_z\|G_0(z;\theta)\|_2,\\
+    \sup_z|\varepsilon(z)|
+    &\leq 2\sup_z|\varepsilon_0(z;\theta)|.
+    \end{aligned}
+    \]
+    The nuisance realization sets also satisfy
+    \[
+    \boxed{
+    \sup_{\substack{\theta\in\Theta\\
+    \eta\in\mathcal T_N(\theta)}}
+    \|\eta-\eta_0(\cdot;\theta)\|_{P_N,2}
+    \lesssim\Delta t_NN^{-1/4}.
+    }
+    \]
+
+    \item
+    For $l=1,2$ and $k=1,\ldots,K$, the classes
+    $\mathcal F_{l,k,N}$ are suitably measurable.
+    Conditional on the training observations indexed by
+    $I_k^c$, their uniform covering entropies satisfy
+    \[
+    \boxed{
+    \sup_Q
+    \log\mathcal N\left(
+    \varepsilon\|F_{l,k,N}\|_{Q,2},
+    \mathcal F_{l,k,N},
+    \|\cdot\|_{Q,2}
+    \right)
+    \leq v\log(a/\varepsilon)
+    }
+    \]
+    for all $0<\varepsilon\leq1$, where $a\geq e$
+    and $v\geq1$ are fixed constants independent of
+    $N$, $k$, and the training data. The condition holds
+    almost surely with respect to the training data.
+
+    \item
+    The continuous-time process satisfies the exponential
+    absolute regularity condition
+    \[
+    \boxed{
+    \beta_X(\tau)
+    \leq C_{\mathrm{mix}}e^{-c_{\mathrm{mix}}\tau},
+    \qquad \tau\geq0,
+    }
+    \]
+    where $C_{\mathrm{mix}},c_{\mathrm{mix}}>0$ are fixed.
+    Consequently, the discrete-time coefficients satisfy
+    \[
+    \boxed{
+    \beta_N(\ell)
+    \leq C_{\mathrm{mix}}
+    e^{-c_{\mathrm{mix}}\ell\Delta t_N},
+    \qquad 0\leq\ell\leq n-2.
+    }
+    \]
+
+    \item
+    The numerical integration error $R$ in
+    \eqref{eq:integral results} and the score factor
+    $A_0(W;\theta_0)$ satisfy the third-order weighted
+    bias condition
+    \[
+    \boxed{
+    \left\|
+    \mathbb E_{P_N}
+    [R A_0(W;\theta_0)]
+    \right\|_2
+    \lesssim\Delta t_N^3.
+    }
+    \]
+    The implicit constant is independent of $N$.
+
+    \item
+    The sequences $\Delta t_N$ and $\lambda_N$ satisfy
+    \[
+    \boxed{
+    N^{-3/8}=o(\Delta t_N),
+    \qquad
+    \Delta t_N=o(N^{-1/3}),
+    \qquad
+    \lambda_N=o(\Delta t_N^2).
+    }
+    \]
+
+\end{enumerate}
+\end{assumption}
+
+
+The parameter-space, smoothness, temporal-increment, mixing, and rate conditions in items 1, 2, 5, 8, and 10 are standard regularity conditions for the analysis.
+
+The remaining conditions deserve further discussion.
+
+\begin{enumerate}
+    \item[3.]
+    The trapezoidal and left-endpoint Euler rules are chosen to facilitate the theoretical analysis and derive explicit discretization-error bounds. They are not mandatory for numerical implementations in practice.
+
+    \item[4.]
+    Since $M(\theta)$ is positive semidefinite by construction, the lower eigenvalue bound rules out degenerate parameter directions and ensures quantitative identification. In our high-frequency setting, $M(\theta)$ naturally scales as $\Delta t_N^2$, so a fixed positive lower bound independent of $N$ is generally inappropriate. In contrast, the standard DML framework imposes uniform nondegeneracy of the population score Jacobian \citep{chernozhukov2018double}. Our scale-adapted condition accommodates the vanishing identification scale inherent in the present problem.
+
+    \item[6.]
+    This condition specifies the convergence rate of the nuisance estimators. The factor $\Delta t_N$ reflects the scale of the nuisance targets under the chosen integral operators, while $N^{-1/4}$ follows the conventional nuisance-rate benchmark in DML \citep{chernozhukov2018double}.
+
+    \item[7.]
+    Our entropy requirement is stronger than the usual complexity control for a fixed nuisance realization in DML. Conditional on the training observations indexed by $I_k^c$, the nuisance estimator evaluated at $\hat\theta_t$ is not necessarily fixed, because $\hat\theta_t$ itself depends on the evaluation data in $I_k$. We therefore require a uniform entropy bound over the parameter-indexed class. Nevertheless, for each fixed $\theta$, the training data determine a single nuisance fit $\hat\eta_k(\cdot;\theta)$, so the class complexity is governed by the parameter-indexed collection of fitted functions rather than by all possible nuisance functions.
+
+    \item[9.]
+
+    Under the stated increment and Lipschitz conditions, a direct
+    bound yields an order of $\Delta t_N^{5/2}$ for the weighted
+    discretization bias. The sharper third-order bound can be
+    obtained under slightly stronger regularity conditions.
+    For example, if $f$ and $g$ are twice continuously
+    differentiable in their state variables with uniformly
+    bounded derivatives, and the state processes admit
+    It\^o semimartingale representations with suitably bounded
+    coefficients, the leading stochastic term in the trapezoidal
+    integration error can cancel in the weighted expectation.
+    Provided the corresponding conditional orthogonality holds,
+    the remaining weighted bias is of order $\Delta t_N^3$.
+    We impose this third-order bound to establish the desired
+    convergence rate.
+    
+\end{enumerate}
+
+
+\subsection{Convergence of the Score}
+
+\begin{theorem}[Convergence of the empirical score]
+\label{theorem:convergence of score function}
+Suppose Assumption~\ref{assump:Strict Stationarity} and
+Assumption~\ref{assimption:general assumption} hold.
+
+Define
+\[
+b_N
+:=
+\left\lceil
+\frac{2\log N}{c_{\mathrm{mix}}\Delta t_N}
+\right\rceil+1,
+\qquad
+u_N
+:=
+\bigl(b_N(\log N)^2\bigr)^{1/32},
+\]
+and
+\[
+s_N
+:=
+\sqrt{\frac{b_N}{N}}\,
+\Delta t_N^{3/2}u_N.
+\]
+Let
+\[
+T_{1,N}
+:=
+\left\lceil
+\log_2\left(\frac{\Delta t_N^2}{s_N}\right)
+\right\rceil,
+\qquad
+L_{2,N}=L_{3,N}
+:=
+\left\lceil\frac14\log_2N\right\rceil,
+\]
+and set
+\[
+T:=T_{1,N}+L_{2,N}+L_{3,N}.
+\]
+The maximal inequality is applied with $q=64$.
+
+Let $\rho$ be the radius specified in
+Theorem~\ref{theorem:bound of operator}. If
+$\hat\theta_0\in B(\theta_0,\rho/2)$, then
+\[
+\boxed{
+\|\hat\Psi_T\|_2
+=o_P\left(N^{-1/2}\Delta t_N^{3/2}\right).
+}
+\]
+\end{theorem}
+
+The proof is given in Appendix
+\ref{appedix:proof of convergence of score function}.
+
+\subsection{Convergence and Asymptotic Normality of $\theta$}
+
+Write
+\[
+\hat\theta:=\hat\theta_T,
+\qquad
+e_N:=\hat\theta_T-\theta_0,
+\qquad
+J_N:=J(\theta_0),
+\qquad
+M_N:=M(\theta_0),
+\]
+and define
+\[
+\mu_N(\theta)
+:=
+\mathbb E_{P_N}[\psi_0(W;\theta)].
+\]
+Also let
+\[
+\Omega_N
+:=
+\mathbb E_{P_N}\left[
+\psi_0(W;\theta_0)\psi_0(W;\theta_0)^T
+\right],
+\qquad
+\sigma_N^2
+:=
+J_N^{-1}\Omega_NJ_N^{-T}.
+\]
+Whenever $\sigma_N^2$ is positive definite, let
+$\sigma_N$ denote its symmetric positive-definite square root.
+
+The parameter convergence proof yields
+\begin{equation}
+\label{eq:theta-score-rate}
+\|\hat\Psi_T\|_2
+=o_P\left(N^{-1/2}\Delta t_N^{3/2}\right)
+\end{equation}
+and
+\begin{equation}
+\label{eq:theta-consistency-rate}
+\boxed{
+\|\hat\theta_T-\theta_0\|_2
+=O_P\left(N^{-1/2}\Delta t_N^{-1/2}\right).
+}
+\end{equation}
+
+\begin{theorem}[Asymptotic normality]
+\label{theorem:theta-asymptotic-normality}
+Suppose Assumption~\ref{assump:Strict Stationarity} and
+Assumption~\ref{assimption:general assumption} hold, and
+the initialization and iteration horizon satisfy
+Theorem~\ref{theorem:convergence of score function}.
+Then $\sigma_N^2$ is positive definite for all sufficiently
+large $N$, and
+\begin{equation}
+\label{eq:theta-asymptotic-linear}
+\boxed{
+\sqrt N\,\sigma_N^{-1}(\hat\theta_T-\theta_0)
+=
+-\frac1{\sqrt N}\sum_{i=1}^N
+\sigma_N^{-1}J_N^{-1}
+\psi_0(W_i;\theta_0)
++o_P(1).
+}
+\end{equation}
+Consequently,
+\begin{equation}
+\label{eq:theta-asymptotic-normality}
+\boxed{
+\sqrt N\,\sigma_N^{-1}(\hat\theta_T-\theta_0)
+\xrightarrow{d}
+\mathcal N(0,I_{d_\theta}).
+}
+\end{equation}
+\end{theorem}
+
+The proof of the asymptotic linear representation and
+the martingale central limit theorem are given in the
+appendix.
+
+
+\appendix 
+
+\section{Proof of lemma \ref{lemma:neyman orthogonal}}
+
+\label{appendix:neyman orthogonal}
+
+Differentiating the score along the nuisance perturbation
+$\eta_r=(\varepsilon_r,G_r)$ gives
+\[
+\begin{aligned}
+    \left.
+    \frac{\partial}{\partial r}
+    \psi(W;\theta,\eta_r)
+    \right|_{r=0}
+    ={}&
+    -\Delta\varepsilon(Z_{\mathrm{obs}})
+    \big[
+        -\mathcal{I}_2[\nabla_\theta f(W;\theta)]
+        +G_0(Z_{\mathrm{obs}};\theta)
+    \big]\\
+    &+
+    \big[
+        \Delta Y-\mathcal{I}_1[f(W;\theta)]
+        -\varepsilon_0(Z_{\mathrm{obs}};\theta)
+    \big]
+    \Delta G(Z_{\mathrm{obs}}).
+\end{aligned}
+\]
+
+Taking conditional expectations given $Z_{\mathrm{obs}}$ yields
+\[
+\begin{aligned}
+    &\mathbb{E}_P\left[
+        \left.
+        \frac{\partial}{\partial r}
+        \psi(W;\theta,\eta_r)
+        \right|_{r=0}
+        \,\middle|\, Z_{\mathrm{obs}}
+    \right]\\
+    ={}&
+    -\Delta\varepsilon(Z_{\mathrm{obs}})
+    \mathbb{E}_P\left[
+        -\mathcal{I}_2[\nabla_\theta f(W;\theta)]
+        +G_0(Z_{\mathrm{obs}};\theta)
+        \mid Z_{\mathrm{obs}}
+    \right]\\
+    &+
+    \Delta G(Z_{\mathrm{obs}})
+    \mathbb{E}_P\left[
+        \Delta Y-\mathcal{I}_1[f(W;\theta)]
+        -\varepsilon_0(Z_{\mathrm{obs}};\theta)
+        \mid Z_{\mathrm{obs}}
+    \right].
+\end{aligned}
+\]
+
+Both conditional expectations on the right-hand side vanish:
+the first by the definition of $G_0$, and the second by the
+definition of $\varepsilon_0$. Therefore,
+\[
+    \mathbb{E}_P\left[
+        \left.
+        \frac{\partial}{\partial r}
+        \psi(W;\theta,\eta_r)
+        \right|_{r=0}
+        \,\middle|\, Z_{\mathrm{obs}}
+    \right]=0.
+\]
+Taking unconditional expectations and applying the law of iterated
+expectations proves the Neyman orthogonality condition.
+
+% ============================================================
+
+
+
+\section{Computation of Jacobian}
+
+\label{appendix:computation of jacobian}
+
+\begin{lemma}\label{lemma:jacobian}
+Let
+\[
+\delta_\nabla(W;\theta)
+=\mathcal I_1[\nabla_\theta f(W;\theta)]
+-\mathcal I_2[\nabla_\theta f(W;\theta)]
+\]
+and
+\[
+r(W;\theta)
+=\Delta Y-\mathcal I_1[f(W;\theta)]
+-\varepsilon_0(Z_{\mathrm{obs}};\theta).
+\]
+Using
+\[
+A(W;\theta,G)
+=-\mathcal I_2[\nabla_\theta f(W;\theta)]
++G(Z_{\mathrm{obs}}),
+\]
+define
+\[
+M(\theta)
+=\mathbb E_{P_N}\left[
+A(W;\theta,G_0(\cdot;\theta))
+A(W;\theta,G_0(\cdot;\theta))^T
+\right].
+\]
+Then
+\[
+J(\theta)=M(\theta)+\mathcal R_J(\theta),
+\]
+where
+\[
+\begin{aligned}
+\mathcal R_J(\theta)
+={}&-\mathbb E_{P_N}\left[
+A(W;\theta,G_0(\cdot;\theta))
+\delta_\nabla(W;\theta)^T
+\right]\\
+&-\mathbb E_{P_N}\left[
+r(W;\theta)
+\mathcal I_2[\nabla_\theta^2 f(W;\theta)]
+\right].
+\end{aligned}
+\]
+\end{lemma}
+
+\begin{proof}
+By differentiation under the conditional expectation, justified by the assumed bounded derivatives,
+\[
+\nabla_\theta\varepsilon_0(Z_{\mathrm{obs}};\theta)
+=-\mathbb E_{P_N}\left[
+\mathcal I_1[\nabla_\theta f(W;\theta)]
+\mid Z_{\mathrm{obs}}\right]
+\]
+and
+\[
+\nabla_\theta G_0(Z_{\mathrm{obs}};\theta)
+=\mathbb E_{P_N}\left[
+\mathcal I_2[\nabla_\theta^2 f(W;\theta)]
+\mid Z_{\mathrm{obs}}\right].
+\]
+Consequently,
+\[
+\begin{aligned}
+\nabla_\theta r(W;\theta)
+={}&-\mathcal I_1[\nabla_\theta f(W;\theta)]\\
+&+\mathbb E_{P_N}\left[
+\mathcal I_1[\nabla_\theta f(W;\theta)]
+\mid Z_{\mathrm{obs}}\right],
+\end{aligned}
+\]
+and
+\[
+\begin{aligned}
+&\nabla_\theta A(W;\theta,G_0(\cdot;\theta))\\
+&=-\mathcal I_2[\nabla_\theta^2 f(W;\theta)]
++\mathbb E_{P_N}\left[
+\mathcal I_2[\nabla_\theta^2 f(W;\theta)]
+\mid Z_{\mathrm{obs}}\right].
+\end{aligned}
+\]
+
+Since
+\[
+\psi_0(W;\theta)
+=r(W;\theta)A(W;\theta,G_0(\cdot;\theta)),
+\]
+the product rule gives
+\[
+\begin{aligned}
+J(W;\theta)
+={}&A(W;\theta,G_0(\cdot;\theta))
+\nabla_\theta r(W;\theta)^T\\
+&+r(W;\theta)\nabla_\theta A(W;\theta,G_0(\cdot;\theta)).
+\end{aligned}
+\]
+By the definitions of $G_0$ and $\varepsilon_0$,
+\[
+\mathbb E_{P_N}[A(W;\theta,G_0(\cdot;\theta))
+\mid Z_{\mathrm{obs}}]=0,
+\qquad
+\mathbb E_{P_N}[r(W;\theta)\mid Z_{\mathrm{obs}}]=0.
+\]
+Thus, after taking expectations, the terms involving conditional expectations vanish, and
+\[
+\begin{aligned}
+J(\theta)
+={}&-\mathbb E_{P_N}\left[
+A(W;\theta,G_0(\cdot;\theta))
+\mathcal I_1[\nabla_\theta f(W;\theta)]^T
+\right]\\
+&-\mathbb E_{P_N}\left[
+r(W;\theta)
+\mathcal I_2[\nabla_\theta^2 f(W;\theta)]
+\right].
+\end{aligned}
+\]
+Using
+\[
+\mathcal I_1[\nabla_\theta f]
+=\mathcal I_2[\nabla_\theta f]+\delta_\nabla
+=G_0(Z_{\mathrm{obs}};\theta)
+-A(W;\theta,G_0(\cdot;\theta))+\delta_\nabla,
+\]
+we obtain
+\[
+\begin{aligned}
+&-\mathbb E_{P_N}\left[
+A(W;\theta,G_0(\cdot;\theta))
+\mathcal I_1[\nabla_\theta f(W;\theta)]^T
+\right]\\
+={}&M(\theta)
+-\mathbb E_{P_N}\left[
+A(W;\theta,G_0(\cdot;\theta))
+G_0(Z_{\mathrm{obs}};\theta)^T
+\right]\\
+&-\mathbb E_{P_N}\left[
+A(W;\theta,G_0(\cdot;\theta))
+\delta_\nabla(W;\theta)^T
+\right].
+\end{aligned}
+\]
+The middle term is zero because
+\[
+\begin{aligned}
+&\mathbb E_{P_N}\left[
+A(W;\theta,G_0(\cdot;\theta))
+G_0(Z_{\mathrm{obs}};\theta)^T
+\right]\\
+&=\mathbb E_{P_N}\left[
+\mathbb E_{P_N}[A(W;\theta,G_0(\cdot;\theta))
+\mid Z_{\mathrm{obs}}]
+G_0(Z_{\mathrm{obs}};\theta)^T
+\right]=0.
+\end{aligned}
+\]
+Substitution gives the stated decomposition
+$J(\theta)=M(\theta)+\mathcal R_J(\theta)$.
+\end{proof}
+
+
+\section{Proof of Theorem \ref{theorem:convergence of score function}}
+
+\label{appedix:proof of convergence of score function}
+
+\subsection{Maximal inequality}
+
+
+Let $(W_i)_{i=1}^n$ be a sequence of independent copies of a random element $W$ taking values in a measurable space $(\mathcal{W}, \mathcal{A}_{\mathcal{W}})$ according to a probability law $P$. Let $\mathcal{F}$ be a set of suitably measurable functions $f : \mathcal{W} \to \mathbb{R}$, equipped with a measurable envelope $F : \mathcal{W} \to \mathbb{R}$.
+
+\begin{lemma}[Maximal Inequality, Chernozhukov et al. (2014)]
+\label{lemma:maximal-inequality}
+Work with the setup above. Suppose that
+\[
+F \geq \sup_{f \in \mathcal{F}} |f|
+\]
+is a measurable envelope for $\mathcal{F}$ with
+\[
+\|F\|_{P,q} < \infty
+\]
+for some $q \geq 2$. Let
+\[
+M = \max_{i \leq n} F(W_i)
+\]
+and let $\sigma^2 > 0$ be any positive constant such that
+\[
+\sup_{f \in \mathcal{F}} \|f\|_{P,2}^2
+\leq \sigma^2
+\leq \|F\|_{P,2}^2.
+\]
+Suppose that there exist constants $a \geq e$ and $v \geq 1$ such that
+\[
+\log \sup_Q
+N\left(
+\varepsilon \|F\|_{Q,2},
+\mathcal{F},
+\|\cdot\|_{Q,2}
+\right)
+\leq v \log\left(\frac{a}{\varepsilon}\right),
+\qquad 0 < \varepsilon \leq 1.
+\]
+
+Then
+\[
+\mathbb{E}_P\left[\|\mathbb{G}_n\|_{\mathcal{F}}\right]
+\leq
+K\left\{
+\sqrt{
+v\sigma^2
+\log\left(\frac{a\|F\|_{P,2}}{\sigma}\right)
+}
++
+\frac{v\|M\|_{P,2}}{\sqrt{n}}
+\log\left(\frac{a\|F\|_{P,2}}{\sigma}\right)
+\right\},
+\]
+where $K$ is an absolute constant.
+
+Moreover, for every $u \geq 1$, with probability greater than $1-u^{-q/2}$,
+\[
+\begin{aligned}
+\|\mathbb{G}_n\|_{\mathcal{F}}
+\leq {}&
+(1+\alpha)
+\mathbb{E}_P\left[\|\mathbb{G}_n\|_{\mathcal{F}}\right]
+\\
+&+
+K(q)\left[
+\left(
+\sigma + \frac{\|M\|_{P,q}}{\sqrt{n}}
+\right)\sqrt{u}
++
+\frac{\|M\|_{P,2}}{\alpha\sqrt{n}}u
+\right],
+\qquad \forall \alpha > 0,
+\end{aligned}
+\]
+where $K(q) > 0$ is a constant depending only on $q$.
+\end{lemma}
+
+\begin{lemma}
+\label{lemma:corollary of maximal inequality}
+    For fixed $q$, $\alpha$, $a$, $v$, we have for $\sup_{f\in\mathcal F}\|f\|_{P,2} \le \sigma \le\|F\|_{P,2}$,
+    \[
+    \begin{aligned}
+    \|\mathbb{G}_n\|_{\mathcal{F}}
+    \lesssim &
+    \sigma \sqrt{\log\left(\frac{a\|F\|_{P,2}}{\sigma}\right)}
+    +
+    n^{1/q-1/2} \|F\|_{P,q} \log\left(\frac{a\|F\|_{P,2}}{\sigma}\right)
+    \\
+    &+
+    \sigma \sqrt{u} 
+    +
+    n^{1/q-1/2} \|F\|_{P,q} (\sqrt{u}+u)
+    \end{aligned}
+    \]
+    with probability greater than $1-u^{-q/2}$.
+    In particular, if we choose $\sigma = \|F\|_{P,2}$, then we have
+    \[
+    \|\mathbb{G}_n\|_{\mathcal{F}}
+    \lesssim \sigma +\sigma \sqrt{u}+ n^{1/q-1/2} \|F\|_{P,q} (\sqrt{u}+u)
+    \]
+     with probability greater than $1-u^{-q/2}$.
+\end{lemma}
+
+
+\subsection{Proof of Theorem \ref{theorem:convergence of score function}}
+
+Throughout this subsection, all statements and inequalities
+are understood to hold for sufficiently large $N$,
+unless otherwise specified.
+
+Define the empirical process
+\[
+\mathbb G_{n,k}[h]
+=
+\frac{1}{\sqrt n}
+\sum_{i\in I_k}
+\left(
+h(W_i)-\mathbb E_{P_N}[h(W)]
+\right).
+\]
+
+Recall that
+\[
+\hat\Psi_t
+=
+\frac1K\sum_{k=1}^K
+\left(R_{k,t}^{(1)}+R_{k,t}^{(2)}\right)
++
+\mathbb E_{P_N}[\psi_0(W;\hat\theta_t)],
+\]
+where
+\[
+\begin{aligned}
+R_{k,t}^{(1)}
+&=
+\frac{1}{\sqrt n}
+\mathbb G_{n,k}
+[\psi(W;\hat\theta_t,\hat\eta_{k,t})],\\
+R_{k,t}^{(2)}
+&=
+\mathbb E_{P_N}\left[
+\psi(W;\hat\theta_t,\hat\eta_{k,t})
+-\psi_0(W;\hat\theta_t)
+\right].
+\end{aligned}
+\]
+
+By the mean value formula,
+\[
+\hat\Psi_{t+1}-\hat\Psi_t
+=
+\bar J_t(\hat\theta_{t+1}-\hat\theta_t)
++\mathcal E_{\Psi,t},
+\]
+where
+\[
+\bar J_t
+=
+\int_0^1
+J\left(
+\hat\theta_t+s(\hat\theta_{t+1}-\hat\theta_t)
+\right)\,ds
+\]
+and
+\[
+\begin{aligned}
+\mathcal E_{\Psi,t}
+=
+\frac1K\sum_{k=1}^K
+\big(&R_{k,t+1}^{(1)}-R_{k,t}^{(1)}\\
+&+R_{k,t+1}^{(2)}-R_{k,t}^{(2)}\big).
+\end{aligned}
+\]
+Using the update formula \eqref{eq:update formula},
+we obtain
+\[
+\boxed{
+\hat\Psi_{t+1}
+=
+\Gamma_t\hat\Psi_t+\mathcal E_{\Psi,t},
+}
+\qquad
+\Gamma_t=I-\bar J_tP_t.
+\]
+
+Next, let $e_t=\hat\theta_t-\theta_0$. Then
+\[
+\mathbb E_{P_N}[\psi_0(W;\hat\theta_t)]
+=
+\bar J_t'e_t
++\mathbb E_{P_N}[\psi_0(W;\theta_0)],
+\]
+where
+\[
+\bar J_t'
+=
+\int_0^1
+J\left(
+\theta_0+s(\hat\theta_t-\theta_0)
+\right)\,ds.
+\]
+Consequently,
+\[
+\boxed{
+e_{t+1}
+=
+\Gamma_t'e_t+\mathcal E_{e,t},
+}
+\]
+where
+\[
+\Gamma_t'=I-P_t\bar J_t'
+\]
+and
+\[
+\mathcal E_{e,t}
+=
+-P_t\left(
+\frac1K\sum_{k=1}^K
+(R_{k,t}^{(1)}+R_{k,t}^{(2)})
++
+\mathbb E_{P_N}[\psi_0(W;\theta_0)]
+\right).
+\]
+
+We choose the blocking and probability parameters as
+\[
+\boxed{
+b_N=
+\left\lceil
+\frac{2\log N}{c_{\mathrm{mix}}\Delta t_N}
+\right\rceil+1,
+\qquad
+q=64,
+\qquad
+u_N=(b_N(\log N)^2)^{1/32}.
+}
+\]
+Under the step-size conditions
+\[
+\boxed{
+N^{-3/8}\ll\Delta t_N\ll N^{-1/3},
+}
+\]
+we have $b_N=o(N)$ and $n/b_N\to\infty$.
+Moreover,
+\[
+\begin{aligned}
+Q_N
+&=
+b_Nu_N^{-32}
++
+C_{\mathrm{mix}}N
+\exp\left(
+-c_{\mathrm{mix}}(b_N-1)\Delta t_N
+\right)\\
+&=O((\log N)^{-2}).
+\end{aligned}
+\]
+
+Define
+\[
+s_N
+:=
+\sqrt{\frac{b_N}{N}}\,
+\Delta t_N^{3/2}u_N.
+\]
+By the choices of $b_N$ and $u_N$,
+\[
+\boxed{
+s_N
+\asymp
+N^{-1/2}\Delta t_N^{31/32}
+(\log N)^{19/32}.
+}
+\]
+We also define the phase lengths and the total iteration
+horizon by
+\[
+\boxed{
+\begin{aligned}
+T_{1,N}
+&=
+\left\lceil
+\log_2\left(\frac{\Delta t_N^2}{s_N}\right)
+\right\rceil,\\
+L_{2,N}
+&=
+\left\lceil\frac14\log_2N\right\rceil,
+\qquad
+T_{2,N}=T_{1,N}+L_{2,N},\\
+L_{3,N}
+&=
+\left\lceil\frac14\log_2N\right\rceil,
+\qquad
+T=T_{2,N}+L_{3,N}.
+\end{aligned}
+}
+\]
+The step-size conditions imply
+\[
+T_{1,N}\to\infty,
+\qquad
+T_{1,N}=O(\log N),
+\qquad
+T=O(\log N).
+\]
+
+\paragraph{Phase I: Preliminary convergence.}
+
+By Lemmas \ref{lemma:Bound of R k,t 1},
+\ref{lemma:bound of R k,t 2}, and
+\ref{lemma:bound of E M,t}, the following bounds
+hold simultaneously with probability at least
+$1-C_KQ_N$, on the joint good-parameter event:
+\[
+\begin{aligned}
+\max_{k,t}\|R_{k,t}^{(1)}\|_2
+&\lesssim s_N,\\
+\max_{k,t}\|R_{k,t}^{(2)}\|_2
+&\lesssim N^{-1/2}\Delta t_N^2,\\
+\max_{0\leq t\leq T}\|P_t\|_2
+&\lesssim\Delta t_N^{-2}.
+\end{aligned}
+\]
+
+First, the definition of $\mathcal E_{\Psi,t}$ gives
+\[
+\begin{aligned}
+\|\mathcal E_{\Psi,t}\|_2
+&\leq
+\frac1K\sum_{k=1}^K
+\Big(
+\|R_{k,t+1}^{(1)}\|_2
++\|R_{k,t+1}^{(2)}\|_2\\
+&\hspace{2.5cm}
++\|R_{k,t}^{(1)}\|_2
++\|R_{k,t}^{(2)}\|_2
+\Big)\\
+&\lesssim
+s_N+N^{-1/2}\Delta t_N^2.
+\end{aligned}
+\]
+Since
+\[
+\frac{N^{-1/2}\Delta t_N^2}{s_N}
+\asymp
+\frac{\Delta t_N^{33/32}}
+{(\log N)^{19/32}}
+\longrightarrow0,
+\]
+we obtain
+\[
+\boxed{
+\max_{0\leq t<T}
+\|\mathcal E_{\Psi,t}\|_2
+\lesssim s_N.
+}
+\]
+
+We next control $\mathcal E_{e,t}$.
+By \eqref{eq:fundmental substitution for Delta Y},
+\[
+r_0(W;\theta_0)
+=
+R-\mathbb E_{P_N}[R\mid Z_{\mathrm{obs}}]
++\Delta B.
+\]
+Using
+\[
+\mathbb E_{P_N}[A_0(W;\theta_0)
+\mid Z_{\mathrm{obs}}]=0
+\]
+and
+\[
+\mathbb E_{P_N}[\Delta B A_0(W;\theta_0)]=0,
+\]
+we have
+\[
+\mathbb E_{P_N}[\psi_0(W;\theta_0)]
+=
+\mathbb E_{P_N}[RA_0(W;\theta_0)].
+\]
+Consequently, the third-order bias condition in
+Assumption \ref{assimption:general assumption} gives
+\[
+\left\|
+\mathbb E_{P_N}[\psi_0(W;\theta_0)]
+\right\|_2
+\lesssim\Delta t_N^3.
+\]
+
+It follows that
+\[
+\begin{aligned}
+\|\mathcal E_{e,t}\|_2
+&\lesssim
+\Delta t_N^{-2}
+\left(
+s_N+N^{-1/2}\Delta t_N^2
++\Delta t_N^3
+\right)\\
+&\lesssim
+N^{-1/2}\Delta t_N^{-33/32}
+(\log N)^{19/32}
++N^{-1/2}+\Delta t_N.
+\end{aligned}
+\]
+Define
+\[
+\delta_N
+:=
+N^{-1/2}\Delta t_N^{-33/32}
+(\log N)^{19/32}
++N^{-1/2}+\Delta t_N.
+\]
+By the new lower step-size bound,
+\[
+\begin{aligned}
+&N^{-1/2}\Delta t_N^{-33/32}
+(\log N)^{19/32}\\
+&\quad=
+o\left(
+N^{-29/256}(\log N)^{19/32}
+\right)
+=o(1).
+\end{aligned}
+\]
+Thus
+\[
+\boxed{
+\max_{0\leq t<T}
+\|\mathcal E_{e,t}\|_2
+\lesssim\delta_N=o(1).
+}
+\]
+
+We now establish that all iterates remain in the
+neighborhood where the operators are contractive.
+Let $\rho>0$ be the constant in
+Theorem \ref{theorem:bound of operator}, and suppose
+\[
+\hat\theta_0\in B(\theta_0,\rho/2).
+\]
+For sufficiently large $N$,
+\[
+\max_{0\leq t<T}\|\mathcal E_{e,t}\|_2
+<\frac{\rho}{4}.
+\]
+
+We prove by induction that
+\[
+\hat\theta_t\in B(\theta_0,\rho),
+\qquad t=0,\ldots,T.
+\]
+The assertion holds for $t=0$. Suppose that
+$\hat\theta_t\in B(\theta_0,\rho)$.
+By the first implication in Theorem
+\ref{theorem:bound of operator},
+\[
+\|\Gamma_t'\|_2<\frac12,
+\]
+because this bound requires only the current iterate
+to lie in the prescribed ball.
+
+Using
+\[
+e_{t+1}=\Gamma_t'e_t+\mathcal E_{e,t},
+\]
+we obtain
+\[
+\begin{aligned}
+\|e_{t+1}\|_2
+&\leq
+\|\Gamma_t'\|_2\|e_t\|_2
++\|\mathcal E_{e,t}\|_2\\
+&<
+\frac{\rho}{2}+\frac{\rho}{4}
+<\rho.
+\end{aligned}
+\]
+Thus
+\[
+\boxed{
+\max_{0\leq t\leq T}
+\|\hat\theta_t-\theta_0\|_2<\rho.
+}
+\]
+
+Now the entire iteration path lies in the prescribed
+ball. The second implication in Theorem
+\ref{theorem:bound of operator} therefore yields
+\[
+\boxed{
+\max_{0\leq t<T}\|\Gamma_t\|_2<\frac12.
+}
+\]
+
+Returning to the score recursion,
+\[
+\hat\Psi_{t+1}
+=
+\Gamma_t\hat\Psi_t+\mathcal E_{\Psi,t},
+\]
+we have
+\[
+\|\hat\Psi_{t+1}\|_2
+\leq
+\frac12\|\hat\Psi_t\|_2+Cs_N.
+\]
+Iterating gives
+\[
+\begin{aligned}
+\|\hat\Psi_t\|_2
+&\leq
+2^{-t}\|\hat\Psi_0\|_2
++Cs_N\sum_{j=0}^{t-1}2^{-j}\\
+&\lesssim
+2^{-t}\|\hat\Psi_0\|_2+s_N.
+\end{aligned}
+\]
+
+It remains to bound the initial score. By the score
+decomposition and Lemma
+\ref{lemma:expecation of difference between psi0},
+\[
+\begin{aligned}
+\|\hat\Psi_0\|_2
+&\leq
+\frac1K\sum_{k=1}^K
+\left(
+\|R_{k,0}^{(1)}\|_2+
+\|R_{k,0}^{(2)}\|_2
+\right)\\
+&\quad+
+\|\mathbb E_{P_N}[\psi_0(W;\hat\theta_0)]\|_2\\
+&\lesssim
+s_N+N^{-1/2}\Delta t_N^2+\Delta t_N^2\\
+&\lesssim\Delta t_N^2,
+\end{aligned}
+\]
+where we used $s_N=o(\Delta t_N^2)$.
+By the definition of $T_{1,N}$,
+\[
+2^{-T_{1,N}}\Delta t_N^2\leq s_N.
+\]
+Consequently,
+\[
+\boxed{
+\max_{T_{1,N}\leq t\leq T}
+\|\hat\Psi_t\|_2
+\lesssim s_N.
+}
+\]
+This completes Phase I.
+
+\paragraph{Phase II: Refined convergence.}
+
+By Phase I,
+\[
+\max_{T_{1,N}\leq t\leq T}
+\|\hat\Psi_t\|_2
+\lesssim s_N.
+\]
+Using the update formula and
+$\|P_t\|_2\lesssim\Delta t_N^{-2}$,
+\[
+\begin{aligned}
+\|\hat\theta_{t+1}-\hat\theta_t\|_2
+&\leq
+\|P_t\|_2\|\hat\Psi_t\|_2\\
+&\lesssim
+N^{-1/2}\Delta t_N^{-33/32}
+(\log N)^{19/32}.
+\end{aligned}
+\]
+Choose a sufficiently large constant $C>0$ and define
+\[
+\boxed{
+r_{1,N}
+:=
+C N^{-1/2}\Delta t_N^{-33/32}
+(\log N)^{19/32}.
+}
+\]
+The new lower step-size bound implies
+\[
+r_{1,N}
+=
+o\left(
+N^{-29/256}(\log N)^{19/32}
+\right)
+=o(1).
+\]
+Hence
+\[
+\max_{T_{1,N}\leq t<T}
+\|\hat\theta_{t+1}-\hat\theta_t\|_2
+\leq r_{1,N}.
+\]
+
+Apply Lemma \ref{lemma:refined empirical process}
+in its localized form to the index set
+$\{T_{1,N},\ldots,T-1\}$.
+Recall that
+\[
+\sqrt{b_Nu_N}
+\asymp
+\Delta t_N^{-33/64}
+(\log N)^{35/64},
+\]
+and
+\[
+\sqrt{b_N}
+\left(\frac{N}{b_N}\right)^{-31/64}u_N
+\asymp
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}.
+\]
+With probability at least $1-KQ_N$,
+\[
+\begin{aligned}
+&\max_{\substack{1\leq k\leq K\\
+T_{1,N}\leq t<T}}
+\|R_{k,t+1}^{(1)}-R_{k,t}^{(1)}\|_2\\
+&\quad\lesssim
+\frac{\Delta t_N^{3/2}}{\sqrt N}
+\left[
+\Delta t_N^{-33/64}
+(\log N)^{35/64}
+(r_{1,N}+N^{-1/4})
+\right.\\
+&\hspace{3.5cm}\left.
++
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}
+\right].
+\end{aligned}
+\]
+
+Furthermore, Lemma \ref{lemma:bound of R k,t 2}
+gives
+\[
+\|R_{k,t+1}^{(2)}-R_{k,t}^{(2)}\|_2
+\lesssim N^{-1/2}\Delta t_N^2.
+\]
+Combining these estimates, we obtain
+\[
+\begin{aligned}
+&\max_{T_{1,N}\leq t<T}
+\|\mathcal E_{\Psi,t}\|_2\\
+&\quad\lesssim
+\frac{\Delta t_N^{3/2}}{\sqrt N}
+\left[
+\Delta t_N^{-33/64}
+(\log N)^{35/64}
+(r_{1,N}+N^{-1/4})
+\right.\\
+&\hspace{3.5cm}\left.
++
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}
++\Delta t_N^{1/2}
+\right].
+\end{aligned}
+\]
+
+By the definition of $r_{1,N}$,
+\[
+\begin{aligned}
+&\Delta t_N^{-33/64}
+(\log N)^{35/64}r_{1,N}\\
+&\quad\lesssim
+N^{-1/2}\Delta t_N^{-99/64}
+(\log N)^{73/64}.
+\end{aligned}
+\]
+The remaining terms are of smaller order than this
+term. Indeed, using
+$\Delta t_N=o(N^{-1/3})$,
+\[
+\begin{aligned}
+&\frac{
+N^{-1/4}\Delta t_N^{-33/64}
+(\log N)^{35/64}
+}{
+N^{-1/2}\Delta t_N^{-99/64}
+(\log N)^{73/64}
+}\\
+&\quad=
+N^{1/4}\Delta t_N^{33/32}
+(\log N)^{-19/32}
+=o(1),
+\end{aligned}
+\]
+\[
+\begin{aligned}
+&\frac{
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}
+}{
+N^{-1/2}\Delta t_N^{-99/64}
+(\log N)^{73/64}
+}\\
+&\quad=
+N^{1/64}\Delta t_N^{17/32}
+(\log N)^{-1/16}
+=o(1),
+\end{aligned}
+\]
+and
+\[
+N^{1/2}\Delta t_N^{131/64}
+(\log N)^{-73/64}=o(1).
+\]
+
+Define
+\[
+\boxed{
+s_{2,N}
+:=
+N^{-1}\Delta t_N^{-3/64}
+(\log N)^{73/64}.
+}
+\]
+We conclude that
+\[
+\boxed{
+\max_{T_{1,N}\leq t<T}
+\|\mathcal E_{\Psi,t}\|_2
+\lesssim s_{2,N}.
+}
+\]
+
+Using the score recursion and
+$\|\Gamma_t\|_2<1/2$, we obtain
+\[
+\begin{aligned}
+\|\hat\Psi_t\|_2
+&\lesssim
+2^{-(t-T_{1,N})}s_N+s_{2,N},
+\qquad T_{1,N}\leq t\leq T.
+\end{aligned}
+\]
+By the definition of $L_{2,N}$,
+\[
+\begin{aligned}
+\frac{2^{-L_{2,N}}s_N}{s_{2,N}}
+&\lesssim
+N^{1/4}\Delta t_N^{65/64}
+(\log N)^{-35/64}\\
+&=o(1),
+\end{aligned}
+\]
+again using $\Delta t_N=o(N^{-1/3})$.
+Thus
+\[
+\boxed{
+\max_{T_{2,N}\leq t\leq T}
+\|\hat\Psi_t\|_2
+\lesssim s_{2,N}.
+}
+\]
+This completes Phase II.
+
+\paragraph{Phase III: Final convergence.}
+
+By Phase II,
+\[
+\|\hat\Psi_{T_{2,N}}\|_2\lesssim s_{2,N}.
+\]
+For $T_{2,N}\leq t<T$, the update formula gives
+\[
+\begin{aligned}
+\|\hat\theta_{t+1}-\hat\theta_t\|_2
+&\leq
+\|P_t\|_2\|\hat\Psi_t\|_2\\
+&\lesssim
+N^{-1}\Delta t_N^{-131/64}
+(\log N)^{73/64}.
+\end{aligned}
+\]
+Define
+\[
+\boxed{
+r_{2,N}
+:=
+C N^{-1}\Delta t_N^{-131/64}
+(\log N)^{73/64},
+}
+\]
+where $C>0$ is sufficiently large.
+The lower step-size bound gives
+\[
+\begin{aligned}
+r_{2,N}
+&=
+o\left(
+N^{-119/512}(\log N)^{73/64}
+\right)\\
+&=o(1).
+\end{aligned}
+\]
+Therefore,
+\[
+\max_{T_{2,N}\leq t<T}
+\|\hat\theta_{t+1}-\hat\theta_t\|_2
+\leq r_{2,N}.
+\]
+
+Applying Lemma \ref{lemma:refined empirical process}
+in its localized form to
+$\{T_{2,N},\ldots,T-1\}$ yields
+\[
+\begin{aligned}
+&\max_{\substack{1\leq k\leq K\\
+T_{2,N}\leq t<T}}
+\|R_{k,t+1}^{(1)}-R_{k,t}^{(1)}\|_2\\
+&\quad\lesssim
+\frac{\Delta t_N^{3/2}}{\sqrt N}
+\left[
+\Delta t_N^{-33/64}
+(\log N)^{35/64}
+(r_{2,N}+N^{-1/4})
+\right.\\
+&\hspace{3.5cm}\left.
++
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}
+\right]
+\end{aligned}
+\]
+with probability at least $1-KQ_N$.
+
+As before,
+\[
+\|R_{k,t+1}^{(2)}-R_{k,t}^{(2)}\|_2
+\lesssim N^{-1/2}\Delta t_N^2.
+\]
+Consequently,
+\[
+\begin{aligned}
+&\max_{T_{2,N}\leq t<T}
+\|\mathcal E_{\Psi,t}\|_2\\
+&\quad\lesssim
+\frac{\Delta t_N^{3/2}}{\sqrt N}
+\left[
+\Delta t_N^{-33/64}
+(\log N)^{35/64}
+(r_{2,N}+N^{-1/4})
+\right.\\
+&\hspace{3.5cm}\left.
++
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}
++\Delta t_N^{1/2}
+\right].
+\end{aligned}
+\]
+
+We verify that every term in the brackets converges
+to zero. First,
+\[
+\begin{aligned}
+&\Delta t_N^{-33/64}
+(\log N)^{35/64}r_{2,N}\\
+&\quad\lesssim
+N^{-1}\Delta t_N^{-41/16}
+(\log N)^{27/16}\\
+&\quad=
+o\left(
+N^{-5/128}(\log N)^{27/16}
+\right)
+=o(1).
+\end{aligned}
+\]
+Second,
+\[
+\begin{aligned}
+&N^{-1/4}\Delta t_N^{-33/64}
+(\log N)^{35/64}\\
+&\quad=
+o\left(
+N^{-29/512}(\log N)^{35/64}
+\right)
+=o(1).
+\end{aligned}
+\]
+Third,
+\[
+\begin{aligned}
+&N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}\\
+&\quad=
+o\left(
+N^{-53/512}(\log N)^{69/64}
+\right)
+=o(1).
+\end{aligned}
+\]
+Finally, $\Delta t_N^{1/2}\to0$. Hence
+\[
+\boxed{
+\max_{T_{2,N}\leq t<T}
+\|\mathcal E_{\Psi,t}\|_2
+=
+o\left(
+N^{-1/2}\Delta t_N^{3/2}
+\right).
+}
+\]
+
+We now return to the score recursion. Iterating from
+$T_{2,N}$ to $T$ gives
+\[
+\begin{aligned}
+\|\hat\Psi_T\|_2
+&\leq
+2^{-L_{3,N}}\|\hat\Psi_{T_{2,N}}\|_2\\
+&\quad+
+\sum_{j=0}^{L_{3,N}-1}
+2^{-j}
+\max_{T_{2,N}\leq t<T}
+\|\mathcal E_{\Psi,t}\|_2\\
+&\lesssim
+2^{-L_{3,N}}s_{2,N}
++
+\max_{T_{2,N}\leq t<T}
+\|\mathcal E_{\Psi,t}\|_2.
+\end{aligned}
+\]
+
+Since $2^{-L_{3,N}}\leq N^{-1/4}$,
+\[
+\begin{aligned}
+&\frac{2^{-L_{3,N}}s_{2,N}}
+{N^{-1/2}\Delta t_N^{3/2}}\\
+&\quad\lesssim
+N^{-3/4}\Delta t_N^{-99/64}
+(\log N)^{73/64}\\
+&\quad=
+o\left(
+N^{-87/512}(\log N)^{73/64}
+\right)
+=o(1).
+\end{aligned}
+\]
+It follows that
+\[
+\boxed{
+\|\hat\Psi_T\|_2
+=
+o\left(
+N^{-1/2}\Delta t_N^{3/2}
+\right)
+}
+\]
+on the joint high-probability event.
+
+It remains to record the probability of this conclusion.
+The empirical-process and operator bounds used throughout
+the three phases hold jointly with failure probability
+at most $C_KQ_N$, where $C_K>0$ is a constant.
+By the per-iteration nuisance realization assumption,
+the joint good-parameter event over all iterations has
+probability at least
+\[
+1-(T+1)\Delta_N.
+\]
+Consequently, there exists a deterministic sequence
+$\epsilon_N\to0$ such that
+\[
+\begin{aligned}
+&\Pr\left(
+\|\hat\Psi_T\|_2
+\leq
+\epsilon_N N^{-1/2}\Delta t_N^{3/2}
+\right)\\
+&\qquad\geq
+1-(T+1)\Delta_N-C_KQ_N.
+\end{aligned}
+\]
+Since $T=O(\log N)$,
+$\Delta_N=o((\log N)^{-1})$, and
+$Q_N=O((\log N)^{-2})$, the right-hand side converges
+to one. Therefore,
+\[
+\boxed{
+\|\hat\Psi_T\|_2
+=
+o_P\left(
+N^{-1/2}\Delta t_N^{3/2}
+\right).
+}
+\]
+
+This completes the proof.
+
+
+
+\subsection{Bound of $R_{k,t}^{(1)}$}
+
+We first establish a bound for the numerical integration
+error $R$.
+
+\begin{lemma}
+    \label{lemma:bound of R}
+    Under Assumption \ref{assimption:general assumption},
+    \[
+    |R|\lesssim \Delta t_N,
+    \qquad
+    \|R\|_{P_N,1}\lesssim\Delta t_N^{3/2}.
+    \]
+\end{lemma}
+
+\begin{proof}
+    Let $h=\Delta t_N$ and
+    $X_s=(Y_s,D_s,Z_s)$. Define
+    \[
+    b_s=f(X_s;\theta_0)+g(Z_s).
+    \]
+    By the definition of the trapezoidal rule,
+    \[
+    R=
+    \int_s^{s+h}b_u\,du
+    -\frac h2(b_s+b_{s+h}).
+    \]
+    Since $f$ and $g$ are uniformly bounded,
+    \[
+    |R|
+    \leq
+    \int_s^{s+h}|b_u|\,du
+    +\frac h2(|b_s|+|b_{s+h}|)
+    \lesssim h.
+    \]
+
+    To obtain the $L^1$ bound, rewrite $R$ as
+    \[
+    R=
+    \int_s^{s+h}(b_u-b_s)\,du
+    -\frac h2(b_{s+h}-b_s).
+    \]
+    By the Lipschitz continuity of $f$ and $g$,
+    together with the temporal regularity assumption,
+    for any $v\in[0,h]$,
+    \[
+    \begin{aligned}
+    \E|b_{s+v}-b_s|
+    &\leq
+    \E|f(X_{s+v};\theta_0)-f(X_s;\theta_0)|
+    \\
+    &\quad+
+    \E|g(Z_{s+v})-g(Z_s)|
+    \\
+    &\lesssim
+    \E\|X_{s+v}-X_s\|_2
+    \lesssim v^{1/2}.
+    \end{aligned}
+    \]
+    Consequently, by Tonelli's theorem,
+    \[
+    \begin{aligned}
+    \E|R|
+    &\leq
+    \int_0^h\E|b_{s+v}-b_s|\,dv
+    +\frac h2\E|b_{s+h}-b_s|
+    \\
+    &\lesssim
+    \int_0^h v^{1/2}\,dv+h^{3/2}
+    \\
+    &\lesssim h^{3/2}.
+    \end{aligned}
+    \]
+    This completes the proof.
+\end{proof}
+
+
+We next establish a moment bound for the envelope
+$F_{1,k,N}$.
+
+\begin{lemma}
+    \label{lemma:bound of F 1,k,N}
+    For any fixed $q\geq2$ and
+    $k=1,\ldots,K$,
+    \[
+    \|F_{1,k,N}\|_{P_N,q}
+    \lesssim\Delta t_N^{3/2}.
+    \]
+\end{lemma}
+
+\begin{proof}
+    By the uniform boundedness of $\nabla_\theta f$,
+    \[
+    \sup_{\theta\in\Theta}
+    \|\mathcal I_2[\nabla_\theta f(W;\theta)]\|_\infty
+    \lesssim\Delta t_N.
+    \]
+    Together with the uniform boundedness of the
+    nuisance functions in $\mathcal T_N(\theta)$,
+    we obtain
+    \[
+    \sup_{\theta\in\Theta,\,
+    \eta\in\mathcal T_N(\theta)}
+    \|A(W;\theta,G)\|_\infty
+    \lesssim\Delta t_N.
+    \]
+
+    Substituting \eqref{eq:integral results}
+    into the definition of $\varepsilon_0$ gives
+    \[
+    \begin{aligned}
+    \varepsilon_0(Z_{\mathrm{obs}};\theta)
+    ={}&
+    \E_{P_N}\big[
+    \mathcal I_1[f(W;\theta_0)-f(W;\theta)]
+    \\
+    &\qquad+
+    \mathcal I_1[g(Z)]+R+\Delta B
+    \mid Z_{\mathrm{obs}}
+    \big].
+    \end{aligned}
+    \]
+    By the boundedness of $f$ and $g$,
+    Lemma \ref{lemma:bound of R}, and
+    $\E_{P_N}[\Delta B\mid Z_{\mathrm{obs}}]=0$,
+    it follows that
+    \[
+    \sup_{\theta\in\Theta}
+    \|\varepsilon_0(\cdot;\theta)\|_\infty
+    \lesssim\Delta t_N.
+    \]
+    Similarly, the definition of $G_0$ implies
+    \[
+    \sup_{\theta\in\Theta}
+    \|G_0(\cdot;\theta)\|_\infty
+    \lesssim\Delta t_N.
+    \]
+
+    By \eqref{eq:fundmental substitution for Delta Y},
+    \[
+    \begin{aligned}
+    r_0(W;\theta)
+    ={}&
+    \mathcal I_1[f(W;\theta_0)-f(W;\theta)]
+    \\
+    &+\varepsilon_0(Z_{\mathrm{obs}};\theta_0)
+    -\varepsilon_0(Z_{\mathrm{obs}};\theta)
+    \\
+    &+R-\E_{P_N}[R\mid Z_{\mathrm{obs}}]
+    +\Delta B.
+    \end{aligned}
+    \]
+    The preceding bounds yield
+    \[
+    \sup_{\theta\in\Theta}|r_0(W;\theta)|
+    \lesssim|\Delta B|+\Delta t_N.
+    \]
+
+    Furthermore, for any
+    $\eta=(\varepsilon,G)\in\mathcal T_N(\theta)$,
+    \[
+    \begin{aligned}
+    |r(W;\theta,\varepsilon)|
+    &\leq
+    |r_0(W;\theta)|
+    +
+    |\varepsilon_0(Z_{\mathrm{obs}};\theta)
+    -\varepsilon(Z_{\mathrm{obs}})|
+    \\
+    &\lesssim|\Delta B|+\Delta t_N.
+    \end{aligned}
+    \]
+
+    Combining the bounds for $r$ and $A$, we obtain
+    \[
+    F_{1,k,N}(W)
+    \lesssim
+    \Delta t_N|\Delta B|+\Delta t_N^2.
+    \]
+    Hence, by Minkowski's inequality and the
+    moment bound for Brownian increments,
+    \[
+    \begin{aligned}
+    \|F_{1,k,N}\|_{P_N,q}
+    &\lesssim
+    \Delta t_N\|\Delta B\|_{P_N,q}
+    +\Delta t_N^2
+    \\
+    &\lesssim
+    \Delta t_N^{3/2}+\Delta t_N^2
+    \\
+    &\lesssim\Delta t_N^{3/2}.
+    \end{aligned}
+    \]
+    This completes the proof.
+\end{proof}
+
+
+We now derive a uniform high-probability bound
+for $R_{k,t}^{(1)}$.
+
+\begin{lemma}
+    \label{lemma:Bound of R k,t 1}
+    Let $T$ denote the total number of iteration steps.
+    Let $b_N$ be an integer satisfying
+    $1\leq b_N<n$, with $n/b_N\to\infty$,
+    and let $u_N\geq1$.
+    For any fixed $q\geq2$ and
+    $k=1,\ldots,K$, the following implication
+    holds with probability at least $1-Q_N$:
+    \[
+    \hat\theta_t\in\Theta_{k,N}^{\mathrm{good}}
+    \quad\text{for all }0\leq t\leq T
+    \quad\Longrightarrow\quad
+    \max_{0\leq t\leq T}
+    \|R_{k,t}^{(1)}\|_2
+    \lesssim
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^{3/2}u_N,
+    \]
+    where
+    \[
+    \boxed{
+    Q_N=
+    b_Nu_N^{-q/2}
+    +
+    C_{\mathrm{mix}}N
+    \exp\left(
+    -c_{\mathrm{mix}}(b_N-1)\Delta t_N
+    \right).
+    }
+    \]
+\end{lemma}
+
+\begin{proof}
+    Fix $k$ and condition on the training data $I_k^c$.
+    Since $\mathcal F_{1,k,N}$ depends only on the
+    training data, it is fixed under this conditioning
+    and independent of the evaluation observations.
+
+    Relabel the observations in $I_k$ in temporal
+    order as $W_1,\ldots,W_n$.
+    Partition $\{1,\ldots,n\}$ into
+    \[
+    I_{r,N}
+    =
+    \{r+\ell b_N:
+    \ell\in\mathbb Z_+,\,
+    r+\ell b_N\leq n\},
+    \qquad r=1,\ldots,b_N.
+    \]
+    Let $m_{r,N}=|I_{r,N}|$. Since $n/b_N\to\infty$,
+    \[
+    m_{r,N}\asymp\frac{n}{b_N},
+    \qquad
+    \sum_{r=1}^{b_N}m_{r,N}=n.
+    \]
+
+    By Berbee's coupling lemma, for each $r$,
+    we may construct random variables
+    $\{W_{r,\ell}^*\}_{\ell=0}^{m_{r,N}-1}$
+    that are independent within each fixed $r$,
+    each with marginal law $P_N$, such that
+    \[
+    \Pr\left(
+        \exists\,\ell:
+        W_{r,\ell}^*\neq W_{r+\ell b_N}
+    \right)
+    \leq
+    (m_{r,N}-1)\beta_N(b_N-1).
+    \]
+    Taking the union bound over $r$ and applying
+    the mixing assumption, we obtain
+    \[
+    \begin{aligned}
+    &\Pr\left(
+        \exists\,r,\ell:
+        W_{r,\ell}^*\neq W_{r+\ell b_N}
+    \right)
+    \\
+    &\quad\leq
+    C_{\mathrm{mix}}n
+    \exp\left(
+        -c_{\mathrm{mix}}(b_N-1)\Delta t_N
+    \right).
+    \end{aligned}
+    \]
+
+    For each $r$, define the empirical process
+    \[
+    \mathbb G_{r,N}^*[h]
+    =
+    \frac{1}{\sqrt{m_{r,N}}}
+    \sum_{\ell=0}^{m_{r,N}-1}
+    \left[
+    h(W_{r,\ell}^*)-\E_{P_N}[h(W)]
+    \right].
+    \]
+
+    By Assumption \ref{assimption:general assumption},
+    $\mathcal F_{1,k,N}$ satisfies the required
+    uniform covering entropy bound.
+    Furthermore, Lemma
+    \ref{lemma:bound of F 1,k,N} gives
+    \[
+    \|F_{1,k,N}\|_{P_N,2}
+    \lesssim\Delta t_N^{3/2},
+    \qquad
+    \|F_{1,k,N}\|_{P_N,q}
+    \lesssim\Delta t_N^{3/2}.
+    \]
+
+    Applying Lemma
+    \ref{lemma:corollary of maximal inequality}
+    with
+    \[
+    \sigma=\|F_{1,k,N}\|_{P_N,2},
+    \qquad u=u_N,
+    \]
+    yields
+    \[
+    \begin{aligned}
+    \|\mathbb G_{r,N}^*\|_{\mathcal F_{1,k,N}}
+    \lesssim{}&
+    \Delta t_N^{3/2}(1+\sqrt{u_N})
+    \\
+    &+
+    m_{r,N}^{1/q-1/2}
+    \Delta t_N^{3/2}
+    (\sqrt{u_N}+u_N)
+    \\
+    \lesssim{}&
+    \Delta t_N^{3/2}u_N
+    \end{aligned}
+    \]
+    with probability at least $1-u_N^{-q/2}$.
+    Here $u_N\geq1$ and $q\geq2$.
+
+    Next, define
+    \[
+    \mathbb G_{n,k}^*[h]
+    =
+    \frac{1}{\sqrt n}
+    \sum_{r=1}^{b_N}
+    \sum_{\ell=0}^{m_{r,N}-1}
+    \left[
+    h(W_{r,\ell}^*)-\E_{P_N}[h(W)]
+    \right].
+    \]
+    Since
+    \[
+    \mathbb G_{n,k}^*[h]
+    =
+    \frac{1}{\sqrt n}
+    \sum_{r=1}^{b_N}
+    \sqrt{m_{r,N}}\,
+    \mathbb G_{r,N}^*[h],
+    \]
+    the triangle inequality and a union bound
+    over the $b_N$ subsequences give
+    \[
+    \begin{aligned}
+    \|\mathbb G_{n,k}^*\|_{\mathcal F_{1,k,N}}
+    &\leq
+    \frac{1}{\sqrt n}
+    \sum_{r=1}^{b_N}
+    \sqrt{m_{r,N}}\,
+    \|\mathbb G_{r,N}^*\|_{\mathcal F_{1,k,N}}
+    \\
+    &\lesssim
+    \frac{\Delta t_N^{3/2}u_N}{\sqrt n}
+    \sum_{r=1}^{b_N}\sqrt{m_{r,N}}
+    \\
+    &\lesssim
+    \sqrt{b_N}\,\Delta t_N^{3/2}u_N
+    \end{aligned}
+    \]
+    with probability at least
+    $1-b_Nu_N^{-q/2}$,
+    where the last inequality follows from
+    Cauchy--Schwarz and
+    $\sum_{r=1}^{b_N}m_{r,N}=n$.
+
+    By the coupling construction,
+    $\mathbb G_{n,k}[h]=\mathbb G_{n,k}^*[h]$
+    simultaneously for all
+    $h\in\mathcal F_{1,k,N}$ whenever all the
+    coupled observations agree with the originals.
+    Consequently,
+    \[
+    \|\mathbb G_{n,k}\|_{\mathcal F_{1,k,N}}
+    \lesssim
+    \sqrt{b_N}\,\Delta t_N^{3/2}u_N
+    \]
+    with probability at least $1-Q_N$.
+
+    Now, whenever
+    $\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}}$,
+    the definition of $\mathcal F_{1,k,N}$ ensures that
+    \[
+    \psi_j(W;\hat\theta_t,\hat\eta_{k,t})
+    \in\mathcal F_{1,k,N},
+    \qquad j=1,\ldots,d_\theta.
+    \]
+    Since $d_\theta$ is fixed,
+    \[
+    \begin{aligned}
+    \|R_{k,t}^{(1)}\|_2
+    &\lesssim
+    \|R_{k,t}^{(1)}\|_\infty
+    \\
+    &=
+    \frac{1}{\sqrt n}
+    \max_{1\leq j\leq d_\theta}
+    \left|
+    \mathbb G_{n,k}
+    [\psi_j(W;\hat\theta_t,\hat\eta_{k,t})]
+    \right|
+    \\
+    &\leq
+    \frac{1}{\sqrt n}
+    \|\mathbb G_{n,k}\|_{\mathcal F_{1,k,N}}.
+    \end{aligned}
+    \]
+
+    Therefore, if
+    $\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}}$
+    for all $t=0,\ldots,T$, then
+    \[
+    \max_{0\leq t\leq T}
+    \|R_{k,t}^{(1)}\|_2
+    \lesssim
+    \sqrt{\frac{b_N}{n}}\,
+    \Delta t_N^{3/2}u_N
+    \]
+    whenever the preceding uniform empirical
+    process bound holds.
+
+    Finally, since $n=N/K$ with fixed $K$,
+    the factor $K^{1/2}$ is absorbed into the
+    implicit constant, giving
+    \[
+    \max_{0\leq t\leq T}
+    \|R_{k,t}^{(1)}\|_2
+    \lesssim
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^{3/2}u_N.
+    \]
+    This completes the proof.
+\end{proof}
+
+\subsection{Bound of $R_{k,t}^{(2)}$}
+
+We first establish an identity for the population score
+error induced by nuisance estimation.
+
+\begin{lemma}
+    \label{lemma:expectation of nuaince error}
+    For any $\theta\in\Theta$ and
+    $\eta=(\varepsilon,G)$,
+    \[
+    \E_{P_N}[\psi(W;\theta,\eta)-\psi_0(W;\theta)]
+    =
+    -\E_{P_N}[
+    (\varepsilon-\varepsilon_0)
+    (G-G_0)
+    ].
+    \]
+\end{lemma}
+
+\begin{proof}
+    Let
+    \[
+    \delta_\varepsilon
+    =\varepsilon-\varepsilon_0,
+    \qquad
+    \delta_G=G-G_0.
+    \]
+    By the definitions of $r_0$ and $A_0$,
+    \[
+    \begin{aligned}
+    \psi(W;\theta,\eta)-\psi_0(W;\theta)
+    &=(r_0-\delta_\varepsilon)(A_0+\delta_G)
+    -r_0A_0\\
+    &=r_0\delta_G-\delta_\varepsilon A_0
+    -\delta_\varepsilon\delta_G.
+    \end{aligned}
+    \]
+    By the definitions of $\varepsilon_0$ and $G_0$,
+    \[
+    \E_{P_N}[r_0\mid Z_{\mathrm{obs}}]=0,
+    \qquad
+    \E_{P_N}[A_0\mid Z_{\mathrm{obs}}]=0.
+    \]
+    Since $\delta_\varepsilon$ and $\delta_G$
+    are $\sigma(Z_{\mathrm{obs}})$-measurable,
+    \[
+    \E_{P_N}[r_0\delta_G]
+    =
+    \E_{P_N}[\delta_\varepsilon A_0]
+    =0.
+    \]
+    Consequently,
+    \[
+    \E_{P_N}[\psi(W;\theta,\eta)-\psi_0(W;\theta)]
+    =
+    -\E_{P_N}[\delta_\varepsilon\delta_G].
+    \]
+    This completes the proof.
+\end{proof}
+
+
+We now establish a uniform bound for $R_{k,t}^{(2)}$.
+
+\begin{lemma}
+    \label{lemma:bound of R k,t 2}
+    Let $T$ denote the total number of iteration steps.
+    For any $k=1,\ldots,K$, on the event
+    \[
+    \hat\theta_t\in\Theta_{k,N}^{\mathrm{good}}
+    \quad\text{for all }0\leq t\leq T,
+    \]
+    we have
+    \[
+    \boxed{
+    \max_{0\leq t\leq T}
+    \|R_{k,t}^{(2)}\|_2
+    \lesssim
+    \Delta t_N^2 N^{-1/2}.
+    }
+    \]
+\end{lemma}
+
+\begin{proof}
+    Fix $k$ and $t$. By Lemma
+    \ref{lemma:expectation of nuaince error},
+    \[
+    R_{k,t}^{(2)}
+    =
+    -\E_{P_N}\left[
+    (\hat\varepsilon_{k,t}
+    -\varepsilon_0(\cdot;\hat\theta_t))
+    (\hat G_{k,t}
+    -G_0(\cdot;\hat\theta_t))
+    \right].
+    \]
+    By the triangle inequality and
+    Cauchy--Schwarz inequality,
+    \[
+    \begin{aligned}
+    \|R_{k,t}^{(2)}\|_2
+    &\leq
+    \E_{P_N}\left[
+    |\hat\varepsilon_{k,t}
+    -\varepsilon_0(\cdot;\hat\theta_t)|
+    \|\hat G_{k,t}
+    -G_0(\cdot;\hat\theta_t)\|_2
+    \right]
+    \\
+    &\leq
+    \|\hat\varepsilon_{k,t}
+    -\varepsilon_0(\cdot;\hat\theta_t)\|_{P_N,2}
+    \|\hat G_{k,t}
+    -G_0(\cdot;\hat\theta_t)\|_{P_N,2}.
+    \end{aligned}
+    \]
+
+    Whenever
+    $\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}}$,
+    we have
+    $\hat\eta_{k,t}\in\mathcal T_N(\hat\theta_t)$.
+    Thus, by the uniform nuisance estimation error
+    bound in Assumption
+    \ref{assimption:general assumption},
+    \[
+    \begin{aligned}
+    \|R_{k,t}^{(2)}\|_2
+    &\lesssim
+    \|\hat\eta_{k,t}
+    -\eta_0(\cdot;\hat\theta_t)\|_{P_N,2}^2
+    \\
+    &\lesssim
+    (\Delta t_N N^{-1/4})^2
+    \\
+    &=\Delta t_N^2N^{-1/2}.
+    \end{aligned}
+    \]
+
+    Since the nuisance estimation error bound is
+    uniform over $\theta\in\Theta$ and
+    $\eta\in\mathcal T_N(\theta)$, the same bound
+    holds simultaneously for all iteration indices
+    satisfying
+    $\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}}$.
+    Therefore,
+    \[
+    \max_{0\leq t\leq T}
+    \|R_{k,t}^{(2)}\|_2
+    \lesssim
+    \Delta t_N^2N^{-1/2}.
+    \]
+    This completes the proof.
+\end{proof}
+
+
+\subsection{Bound of Operator}
+
+\begin{theorem}
+    \label{theorem:bound of operator}
+    Let $T$ denote the total number of iteration steps.
+    Let $b_N,u_N,q$ be the blocking and probability
+    parameters specified in the proof of
+    Theorem \ref{theorem:convergence of score function},
+    with $q=64$. Define
+    \[
+    Q_N
+    =
+    b_Nu_N^{-q/2}
+    +
+    C_{\mathrm{mix}}N
+    \exp\left(
+    -c_{\mathrm{mix}}(b_N-1)\Delta t_N
+    \right).
+    \]
+    Under Assumption
+    \ref{assimption:general assumption}, there exist a
+    constant $\rho>0$, independent of $N$ and $T$, and
+    an event $\mathcal A_N$ satisfying
+    \[
+    \Pr(\mathcal A_N)\geq 1-3KQ_N,
+    \]
+    such that the following statements hold on
+    $\mathcal A_N$, whenever
+    \[
+    \hat\theta_t\in\Theta_{k,N}^{\mathrm{good}},
+    \qquad
+    k=1,\ldots,K,\quad 0\leq t\leq T.
+    \]
+
+    First, for every $0\leq t\leq T$,
+    \[
+    \boxed{
+    \hat\theta_t\in B(\theta_0,\rho)
+    \quad\Longrightarrow\quad
+    \|\Gamma_t'\|_2<\frac12.
+    }
+    \]
+
+    Second, if the entire iteration path lies in the ball,
+    then
+    \[
+    \boxed{
+    \max_{0\leq s\leq T}
+    \|\hat\theta_s-\theta_0\|_2<\rho
+    \quad\Longrightarrow\quad
+    \max_{0\leq t<T}\|\Gamma_t\|_2<\frac12.
+    }
+    \]
+\end{theorem}
+
+\begin{proof}
+    Write  $e_t=\hat\theta_t-\theta_0$. Recall that
+    \[
+    \Gamma_t=I-\bar J_tP_t,
+    \qquad
+    \Gamma_t'=I-P_t\bar J_t',
+    \]
+    where
+    \[
+    \bar J_t
+    =
+    J(\hat\theta_t)+\mathcal E_{\mathrm{drift},t},
+    \qquad
+    \bar J_t'
+    =
+    J(\hat\theta_t)+\mathcal E_{\mathrm{drift},t}'.
+    \]
+    Moreover,
+    \[
+    P_t=(\hat M_t+\lambda_N I)^{-1}.
+    \]
+
+    By the Jacobian decomposition
+    \[
+    J(\theta)=M(\theta)+\mathcal R_J(\theta)
+    \]
+    and the definition
+    \[
+    \mathcal E_{M,t}
+    =
+    \hat M_t-M(\hat\theta_t),
+    \]
+    we have
+    \[
+    \begin{aligned}
+    \bar J_t
+    &=
+    \hat M_t-\mathcal E_{M,t}
+    +\mathcal R_J(\hat\theta_t)
+    +\mathcal E_{\mathrm{drift},t},\\
+    \bar J_t'
+    &=
+    \hat M_t-\mathcal E_{M,t}
+    +\mathcal R_J(\hat\theta_t)
+    +\mathcal E_{\mathrm{drift},t}'.
+    \end{aligned}
+    \]
+    Consequently,
+    \[
+    \begin{aligned}
+    \Gamma_t
+    &=
+    \left(
+    \lambda_N I+\mathcal E_{M,t}
+    -\mathcal R_J(\hat\theta_t)
+    -\mathcal E_{\mathrm{drift},t}
+    \right)P_t,\\
+    \Gamma_t'
+    &=
+    P_t\left(
+    \lambda_N I+\mathcal E_{M,t}
+    -\mathcal R_J(\hat\theta_t)
+    -\mathcal E_{\mathrm{drift},t}'
+    \right).
+    \end{aligned}
+    \]
+
+    By Lemmas \ref{lemma:bound of E M,t},
+    \ref{lemma:bound of R J},
+    \ref{lemma:bound of E drift t}, and
+    \ref{lemma:bound of E drift t'}, together with a
+    union bound, there exists an event $\mathcal A_N$
+    with probability at least $1-3KQ_N$ on which
+    \[
+    \begin{aligned}
+    \max_{0\leq t\leq T}\|\mathcal E_{M,t}\|_2
+    &\lesssim
+    \sqrt{\frac{b_N}{N}}\Delta t_N^2u_N
+    +\Delta t_N^2N^{-1/2},\\
+    \|\mathcal R_J(\hat\theta_t)\|_2
+    &\lesssim
+    \Delta t_N^{5/2}+\Delta t_N^2\|e_t\|_2,\\
+    \|\mathcal E_{\mathrm{drift},t}'\|_2
+    &\lesssim \Delta t_N^2\|e_t\|_2,
+    \qquad 0\leq t\leq T.
+    \end{aligned}
+    \]
+    The last bound is deterministic under the stated
+    conditions.
+
+    In addition, when the entire iteration path lies in
+    $B(\theta_0,\rho)$, the drift-error bound gives
+    \[
+    \begin{aligned}
+    \|\mathcal E_{\mathrm{drift},t}\|_2
+    \lesssim{}&
+    \sqrt{\frac{b_N}{N}}\Delta t_N^{3/2}u_N
+    +\Delta t_N^{5/2}\\
+    &+
+    \Delta t_N^2
+    \max_{0\leq s\leq T}\|e_s\|_2,
+    \qquad 0\leq t<T.
+    \end{aligned}
+    \]
+    Moreover,
+    \[
+    \max_{0\leq t\leq T}\|P_t\|_2
+    \lesssim \Delta t_N^{-2}.
+    \]
+
+    We first bound $\Gamma_t'$. By submultiplicativity
+    of the spectral norm,
+    \[
+    \begin{aligned}
+    \|\Gamma_t'\|_2
+    \lesssim{}&
+    \frac{\lambda_N}{\Delta t_N^2}
+    +\sqrt{\frac{b_N}{N}}u_N
+    +N^{-1/2}\\
+    &+\Delta t_N^{1/2}+\|e_t\|_2,
+    \qquad 0\leq t\leq T.
+    \end{aligned}
+    \]
+    Since $\Delta t_N\to0$, $b_N\geq1$, and $u_N\geq1$,
+    the second and third terms are bounded by a constant
+    multiple of
+    $\sqrt{b_N/N}\,\Delta t_N^{-1/2}u_N$.
+    Hence
+    \[
+    \begin{aligned}
+    \|\Gamma_t'\|_2
+    \lesssim{}&
+    \frac{\lambda_N}{\Delta t_N^2}
+    +\sqrt{\frac{b_N}{N}}\Delta t_N^{-1/2}u_N\\
+    &+\Delta t_N^{1/2}+\|e_t\|_2.
+    \end{aligned}
+    \]
+
+    Next, suppose the entire iteration path lies in
+    $B(\theta_0,\rho)$. Using the bound for
+    $\mathcal E_{\mathrm{drift},t}$ gives
+    \[
+    \begin{aligned}
+    \|\Gamma_t\|_2
+    \lesssim{}&
+    \frac{\lambda_N}{\Delta t_N^2}
+    +\sqrt{\frac{b_N}{N}}\Delta t_N^{-1/2}u_N\\
+    &+\Delta t_N^{1/2}
+    +\max_{0\leq s\leq T}\|e_s\|_2,
+    \qquad 0\leq t<T.
+    \end{aligned}
+    \]
+
+    Define the deterministic sequence
+    \[
+    \varepsilon_N
+    =
+    \frac{\lambda_N}{\Delta t_N^2}
+    +\sqrt{\frac{b_N}{N}}\Delta t_N^{-1/2}u_N
+    +\Delta t_N^{1/2}.
+    \]
+    Under the parameter choices
+    \[
+    b_N\asymp\frac{\log N}{\Delta t_N},
+    \qquad
+    u_N=(b_N(\log N)^2)^{1/32},
+    \]
+    we have
+    \[
+    \sqrt{\frac{b_N}{N}}\Delta t_N^{-1/2}u_N
+    \asymp
+    N^{-1/2}\Delta t_N^{-33/32}
+    (\log N)^{19/32}.
+    \]
+    Since $N^{-3/8}=o(\Delta t_N)$,
+    \[
+    \begin{aligned}
+    N^{-1/2}\Delta t_N^{-33/32}(\log N)^{19/32}
+    &=
+    o\left(
+    N^{-29/256}(\log N)^{19/32}
+    \right)\\
+    &=o(1).
+    \end{aligned}
+    \]
+    Assumption \ref{assimption:general assumption} also
+    gives $\lambda_N/\Delta t_N^2\to0$, while $\Delta t_N\to0$.
+    Thus
+    \[
+    \varepsilon_N\longrightarrow0.
+    \]
+
+    Therefore, for a constant $C_*>0$ independent of
+    $N$ and $T$, on $\mathcal A_N$,
+    \[
+    \begin{aligned}
+    \|\Gamma_t'\|_2
+    &\leq C_*(\varepsilon_N+\|e_t\|_2),
+    &&0\leq t\leq T,\\
+    \|\Gamma_t\|_2
+    &\leq C_*\left(
+    \varepsilon_N+
+    \max_{0\leq s\leq T}\|e_s\|_2
+    \right),
+    &&0\leq t<T,
+    \end{aligned}
+    \]
+    where the second inequality requires the entire
+    path to lie in $B(\theta_0,\rho)$.
+
+    Choose $\rho>0$ sufficiently small that
+    $B(\theta_0,\rho)\subseteq\Theta$
+    and $C_*\rho<1/4$. For all sufficiently large $N$,
+    $C_*\varepsilon_N<1/4$. It follows that
+    \[
+    \hat\theta_t\in B(\theta_0,\rho)
+    \quad\Longrightarrow\quad
+    \|\Gamma_t'\|_2<\frac12,
+    \qquad 0\leq t\leq T.
+    \]
+    Similarly, if the entire path lies in this ball,
+    \[
+    \max_{0\leq t<T}\|\Gamma_t\|_2<\frac12.
+    \]
+    This proves both assertions.
+\end{proof}
+
+
+\subsection{Bound of $\|\mathcal{E}_{M,t}\|_2$}
+
+We first establish an identity for the population
+error induced by nuisance estimation in $m$.
+
+\begin{lemma}
+    \label{lemma:expectation of ML error of m}
+    For any $\theta\in\Theta$ and
+    $\eta=(\varepsilon,G)\in\mathcal T_N(\theta)$,
+    \[
+    \begin{aligned}
+    &\E_{P_N}\big[
+    m(W;\theta,\eta)
+    -m(W;\theta,\eta_0(\cdot;\theta))
+    \big]
+    \\
+    &\qquad=
+    \E_{P_N}\big[
+    (G-G_0)(G-G_0)^T
+    \big],
+    \end{aligned}
+    \]
+    where $G_0=G_0(\cdot;\theta)$.
+\end{lemma}
+
+\begin{proof}
+    Let $\delta_G=G-G_0$. By the definition
+    of $A_0$,
+    \[
+    A(W;\theta,G)=A_0(W;\theta)+\delta_G.
+    \]
+    Consequently,
+    \[
+    \begin{aligned}
+    &m(W;\theta,\eta)
+    -m(W;\theta,\eta_0(\cdot;\theta))
+    \\
+    &\quad=
+    A_0\delta_G^T+\delta_GA_0^T
+    +\delta_G\delta_G^T.
+    \end{aligned}
+    \]
+    By the definition of $G_0$,
+    \[
+    \E_{P_N}[A_0\mid Z_{\mathrm{obs}}]=0.
+    \]
+    Since $\delta_G$ is
+    $\sigma(Z_{\mathrm{obs}})$-measurable,
+    \[
+    \E_{P_N}[A_0\delta_G^T]
+    =
+    \E_{P_N}[\delta_GA_0^T]
+    =0.
+    \]
+    Taking expectations proves the result.
+\end{proof}
+
+
+We now establish a uniform high-probability
+bound for the matrix estimation error.
+
+\begin{lemma}
+    \label{lemma:bound of E M,t}
+    Let $T$ denote the total number of
+    iteration steps. Let $b_N$ be an integer
+    satisfying $1\leq b_N<n$ and $n/b_N\to\infty$,
+    and let $u_N\geq1$ and $q\geq2$.
+    Define
+    \[
+    Q_N
+    :=
+    b_Nu_N^{-q/2}
+    +
+    C_{\mathrm{mix}}N
+    \exp\left(
+    -c_{\mathrm{mix}}(b_N-1)\Delta t_N
+    \right).
+    \]
+    The following implication holds with
+    probability at least $1-KQ_N$:
+    \[
+    \left.
+    \begin{aligned}
+    &\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}},
+    \quad k=1,\ldots,K,\\
+    &0\leq t\leq T
+    \end{aligned}
+    \right\}
+    \Longrightarrow
+    \max_{0\leq t\leq T}
+    \|\mathcal E_{M,t}\|_2
+    \lesssim
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^2u_N
+    +
+    \Delta t_N^2N^{-1/2}.
+    \]
+    
+    Moreover, under the choice of
+    $b_N,u_N,q$ specified in the main theorem
+    proof and the assumed step-size conditions,
+    \[
+    \max_{0\leq t\leq T}\|P_t\|_2
+    \lesssim\Delta t_N^{-2}.
+    \]
+\end{lemma}
+
+\begin{proof}
+    Recall that
+    \[
+    \mathcal E_{M,t}
+    =\hat M_t-M(\hat\theta_t).
+    \]
+    By the definition of $\hat M_t$,
+    \[
+    \begin{aligned}
+    \mathcal E_{M,t}
+    ={}&
+    \frac{1}{K\sqrt n}
+    \sum_{k=1}^K
+    \mathbb G_{n,k}
+    [m(W;\hat\theta_t,\hat\eta_{k,t})]
+    \\
+    &+
+    \frac1K\sum_{k=1}^K
+    \E_{P_N}\big[
+    m(W;\hat\theta_t,\hat\eta_{k,t})
+    \\
+    &\hspace{3cm}
+    -m(W;\hat\theta_t,
+    \eta_0(\cdot;\hat\theta_t))
+    \big].
+    \end{aligned}
+    \]
+
+    We first bound the empirical process term.
+    By the uniform boundedness of
+    $\nabla_\theta f$ and the nuisance functions,
+    \[
+    \sup_{\substack{\theta\in\Theta\\
+    \eta\in\mathcal T_N(\theta)}}
+    \|A(W;\theta,G)\|_2
+    \lesssim\Delta t_N.
+    \]
+    Consequently, the envelope of
+    $\mathcal F_{2,k,N}$ satisfies
+    \[
+    F_{2,k,N}(W)\lesssim\Delta t_N^2.
+    \]
+    Hence, for every fixed $q\geq2$,
+    \[
+    \|F_{2,k,N}\|_{P_N,q}
+    \lesssim\Delta t_N^2.
+    \]
+
+    Condition on the training data $I_k^c$.
+    The function class $\mathcal F_{2,k,N}$ is
+    then fixed, and the assumed entropy bound
+    allows us to apply Lemma
+    \ref{lemma:corollary of maximal inequality}
+    to each coupled subsequence.
+
+    Partition the evaluation fold into $b_N$
+    subsequences, each of length
+    $m_{r,N}\asymp n/b_N$.
+    By Berbee's coupling lemma, the total
+    coupling failure probability is bounded by
+    \[
+    C_{\mathrm{mix}}N
+    \exp\left(
+    -c_{\mathrm{mix}}(b_N-1)\Delta t_N
+    \right).
+    \]
+
+    For each coupled subsequence, choose
+    $\sigma=\|F_{2,k,N}\|_{P_N,2}$ in
+    Lemma \ref{lemma:corollary of maximal inequality}.
+    Since
+    $\|F_{2,k,N}\|_{P_N,q}\lesssim\Delta t_N^2$,
+    the maximal inequality gives
+    \[
+    \|\mathbb G_{r,N}^*\|_{\mathcal F_{2,k,N}}
+    \lesssim
+    \Delta t_N^2u_N
+    \]
+    with probability at least $1-u_N^{-q/2}$.
+    Here we use $u_N\geq1$ and
+    $m_{r,N}^{1/q-1/2}\leq1$.
+
+    Taking a union bound over the $b_N$
+    subsequences and aggregating them yields
+    \[
+    \|\mathbb G_{n,k}\|_{\mathcal F_{2,k,N}}
+    \lesssim
+    \sqrt{b_N}\,\Delta t_N^2u_N
+    \]
+    with probability at least $1-Q_N$.
+
+    Since $d_\theta$ and $K$ are fixed,
+    applying the preceding bound entrywise and
+    taking a union bound over the folds gives
+    \[
+    \begin{aligned}
+    &\max_{0\leq t\leq T}
+    \left\|
+    \frac{1}{K\sqrt n}
+    \sum_{k=1}^K
+    \mathbb G_{n,k}
+    [m(W;\hat\theta_t,\hat\eta_{k,t})]
+    \right\|_2
+    \\
+    &\qquad\lesssim
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^2u_N
+    \end{aligned}
+    \]
+    with probability at least $1-KQ_N$,
+    under the stated good-parameter condition.
+
+    Next, by Lemma
+    \ref{lemma:expectation of ML error of m},
+    \[
+    \begin{aligned}
+    &\left\|
+    \E_{P_N}\big[
+    m(W;\hat\theta_t,\hat\eta_{k,t})
+    -
+    m(W;\hat\theta_t,
+    \eta_0(\cdot;\hat\theta_t))
+    \big]
+    \right\|_2
+    \\
+    &\quad=
+    \left\|
+    \E_{P_N}\big[
+    (\hat G_{k,t}-G_0)
+    (\hat G_{k,t}-G_0)^T
+    \big]
+    \right\|_2
+    \\
+    &\quad\leq
+    \|\hat G_{k,t}
+    -G_0(\cdot;\hat\theta_t)\|_{P_N,2}^2
+    \\
+    &\quad\lesssim
+    \Delta t_N^2N^{-1/2}
+    \end{aligned}
+    \]
+    whenever
+    $\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}}$.
+    The last inequality follows from the
+    uniform nuisance estimation error bound
+    in Assumption
+    \ref{assimption:general assumption}.
+
+    Combining the empirical process and
+    population error bounds gives
+    \[
+    \begin{aligned}
+    \max_{0\leq t\leq T}
+    \|\mathcal E_{M,t}\|_2
+    \lesssim{}&
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^2u_N
+    \\
+    &+\Delta t_N^2N^{-1/2},
+    \end{aligned}
+    \]
+    as claimed.
+
+    Finally, by Weyl's inequality and the
+    eigenvalue assumption on $M(\theta)$,
+    \[
+    \begin{aligned}
+    \lambda_{\min}(\hat M_t)
+    &\geq
+    \lambda_{\min}(M(\hat\theta_t))
+    -\|\mathcal E_{M,t}\|_2\\
+    &\geq
+    c_0\Delta t_N^2
+    -\|\mathcal E_{M,t}\|_2.
+    \end{aligned}
+    \]
+    Under the parameter choice made in the
+    main theorem proof,
+    \[
+    \sqrt{\frac{b_N}{N}}u_N=o(1).
+    \]
+    Thus, for sufficiently large $N$,
+    \[
+    \lambda_{\min}(\hat M_t)
+    \geq\frac{c_0}{2}\Delta t_N^2
+    \]
+    simultaneously for all $t=0,\ldots,T$.
+    Since $P_t=(\hat M_t+\lambda_N I)^{-1}$,
+    \[
+    \begin{aligned}
+    \|P_t\|_2
+    &=
+    \frac{1}{
+    \lambda_{\min}(\hat M_t)+\lambda_N}\\
+    &\leq
+    \frac{2}{c_0\Delta t_N^2}.
+    \end{aligned}
+    \]
+    This completes the proof.
+\end{proof}
+
+
+
+
+\subsection{Bound of $\|\mathcal R_J\|_2$}
+
+\begin{lemma}
+    \label{lemma:bound of R J}
+    Uniformly over $\theta\in\Theta$,
+    \[
+    \|\mathcal R_J(\theta)\|_2
+    \lesssim
+    \Delta t_N^{5/2}
+    +\Delta t_N^2\|\theta-\theta_0\|_2.
+    \]
+\end{lemma}
+
+\begin{proof}
+    Recall the Jacobian decomposition
+    established in Appendix
+    \ref{appendix:computation of jacobian}:
+    \[
+    \begin{aligned}
+    \mathcal R_J(\theta)
+    ={}&
+    -\E_{P_N}\left[
+    A_0(W;\theta)
+    \delta_\nabla(W;\theta)^T
+    \right]
+    \\
+    &-
+    \E_{P_N}\left[
+    r_0(W;\theta)
+    \mathcal I_2[\nabla_\theta^2 f(W;\theta)]
+    \right],
+    \end{aligned}
+    \]
+    where
+    \[
+    \delta_\nabla(W;\theta)
+    =
+    \mathcal I_1[\nabla_\theta f(W;\theta)]
+    -
+    \mathcal I_2[\nabla_\theta f(W;\theta)].
+    \]
+
+    We bound the two terms separately.
+
+    Since $\mathcal I_1$ is the trapezoidal
+    rule and $\mathcal I_2$ is the
+    left-endpoint Euler rule, for an observation
+    interval $[s,s+\Delta t_N]$,
+    \[
+    \begin{aligned}
+    \delta_\nabla(W;\theta)
+    =\frac{\Delta t_N}{2}
+    \big(
+    \nabla_\theta f(X_{s+\Delta t_N};\theta)
+    -
+    \nabla_\theta f(X_s;\theta)
+    \big),
+    \end{aligned}
+    \]
+    where $X_s=(Y_s,D_s,Z_s)$.
+
+    By the state-Lipschitz continuity of
+    $\nabla_\theta f$ and the uniform
+    temporal increment bound,
+    \[
+    \begin{aligned}
+    \|\delta_\nabla(W;\theta)\|_{P_N,1}
+    &\lesssim
+    \Delta t_N
+    \E\|X_{s+\Delta t_N}-X_s\|_2
+    \\
+    &\lesssim\Delta t_N^{3/2}.
+    \end{aligned}
+    \]
+    Moreover, by the definition of $G_0$
+    and the uniform boundedness of
+    $\nabla_\theta f$,
+    \[
+    \sup_{\theta\in\Theta}
+    \|A_0(W;\theta)\|_2
+    \lesssim\Delta t_N.
+    \]
+    Consequently,
+    \[
+    \begin{aligned}
+    &\left\|
+    \E_{P_N}\left[
+    A_0(W;\theta)
+    \delta_\nabla(W;\theta)^T
+    \right]
+    \right\|_2
+    \\
+    &\qquad\le
+    \E_{P_N}\left[
+    \|A_0(W;\theta)\|_2
+    \|\delta_\nabla(W;\theta)\|_2
+    \right]
+    \\
+    &\qquad\lesssim
+    \Delta t_N^{5/2}.
+    \end{aligned}
+    \]
+
+    For the second term, by
+    \eqref{eq:fundmental substitution for Delta Y},
+    \[
+    \begin{aligned}
+    r_0(W;\theta)
+    ={}&
+    \Delta B
+    +R-\E_{P_N}[R\mid Z_{\mathrm{obs}}]
+    \\
+    &+
+    \mathcal I_1[
+    f(W;\theta_0)-f(W;\theta)]
+    \\
+    &+
+    \varepsilon_0(Z_{\mathrm{obs}};\theta_0)
+    -
+    \varepsilon_0(Z_{\mathrm{obs}};\theta).
+    \end{aligned}
+    \]
+
+    Since $\nabla_\theta f$ is uniformly
+    bounded and $\Theta$ is convex,
+    \[
+    \left|
+    \mathcal I_1[
+    f(W;\theta_0)-f(W;\theta)]
+    \right|
+    \lesssim
+    \Delta t_N\|\theta-\theta_0\|_2.
+    \]
+    Furthermore, by the definition of
+    $\varepsilon_0$,
+    \[
+    \begin{aligned}
+    &\varepsilon_0(Z_{\mathrm{obs}};\theta_0)
+    -
+    \varepsilon_0(Z_{\mathrm{obs}};\theta)
+    \\
+    &\quad=
+    \E_{P_N}\left[
+    \mathcal I_1[
+    f(W;\theta)-f(W;\theta_0)]
+    \mid Z_{\mathrm{obs}}
+    \right],
+    \end{aligned}
+    \]
+    and hence
+    \[
+    \left|
+    \varepsilon_0(Z_{\mathrm{obs}};\theta_0)
+    -
+    \varepsilon_0(Z_{\mathrm{obs}};\theta)
+    \right|
+    \lesssim
+    \Delta t_N\|\theta-\theta_0\|_2.
+    \]
+
+    By the uniform boundedness of
+    $\nabla_\theta^2 f$,
+    \[
+    \sup_{\theta\in\Theta}
+    \|\mathcal I_2[
+    \nabla_\theta^2 f(W;\theta)]\|_2
+    \lesssim\Delta t_N.
+    \]
+
+    Since $\mathcal I_2$ is evaluated
+    at the left endpoint, its integrand
+    is measurable with respect to the
+    filtration at the beginning of the interval.
+    Therefore, by the martingale increment
+    property of Brownian motion,
+    \[
+    \E_{P_N}\left[
+    \Delta B\,
+    \mathcal I_2[
+    \nabla_\theta^2 f(W;\theta)]
+    \right]=0.
+    \]
+
+    Moreover, by Lemma \ref{lemma:bound of R}
+    and the contraction property of
+    conditional expectation in $L^1$,
+    \[
+    \begin{aligned}
+    &\E_{P_N}\left|
+    R-\E_{P_N}[R\mid Z_{\mathrm{obs}}]
+    \right|
+    \\
+    &\qquad\le
+    2\E_{P_N}|R|
+    \lesssim\Delta t_N^{3/2}.
+    \end{aligned}
+    \]
+
+    Combining these estimates yields
+    \[
+    \begin{aligned}
+    &\left\|
+    \E_{P_N}\left[
+    r_0(W;\theta)
+    \mathcal I_2[
+    \nabla_\theta^2 f(W;\theta)]
+    \right]
+    \right\|_2
+    \\
+    &\qquad\lesssim
+    \Delta t_N^2\|\theta-\theta_0\|_2
+    +\Delta t_N\,
+    \E_{P_N}\left|
+    R-\E_{P_N}[R\mid Z_{\mathrm{obs}}]
+    \right|
+    \\
+    &\qquad\lesssim
+    \Delta t_N^2\|\theta-\theta_0\|_2
+    +\Delta t_N^{5/2}.
+    \end{aligned}
+    \]
+
+    Therefore,
+    \[
+    \|\mathcal R_J(\theta)\|_2
+    \lesssim
+    \Delta t_N^{5/2}
+    +\Delta t_N^2\|\theta-\theta_0\|_2,
+    \]
+    uniformly over $\theta\in\Theta$.
+\end{proof}
+
+
+
+
+\subsection{Bound of $\mathcal E_{drift}$}
+
+Recall that
+\[
+\begin{aligned}
+\bar J_t
+&=
+\int_0^1
+J(\hat\theta_t+s(\hat\theta_{t+1}-\hat\theta_t))
+\,ds,\\
+\bar J_t'
+&=
+\int_0^1
+J(\theta_0+s(\hat\theta_t-\theta_0))
+\,ds.
+\end{aligned}
+\]
+Define
+\[
+\mathcal E_{\mathrm{drift},t}
+=
+\bar J_t-J(\hat\theta_t),
+\qquad
+\mathcal E_{\mathrm{drift},t}'
+=
+\bar J_t'-J(\hat\theta_t).
+\]
+
+We begin by establishing the Lipschitz
+continuity of the population Jacobian.
+
+\begin{lemma}
+    \label{lemma:Lipschitz of J}
+    For any $\theta_1,\theta_2\in\Theta$,
+    \[
+    \|J(\theta_1)-J(\theta_2)\|_2
+    \lesssim
+    \Delta t_N^2\|\theta_1-\theta_2\|_2.
+    \]
+\end{lemma}
+
+\begin{proof}
+    For $j=1,2$, write
+    \[
+    \begin{aligned}
+    A_j&=A_0(W;\theta_j),\\
+    \delta_j&=\delta_\nabla(W;\theta_j),\\
+    r_j&=r_0(W;\theta_j),\\
+    H_j&=\mathcal I_2[
+    \nabla_\theta^2 f(W;\theta_j)].
+    \end{aligned}
+    \]
+
+    By the boundedness of the derivatives
+    of $f$ and the definitions of the nuisance
+    functions,
+    \[
+    \begin{aligned}
+    \|A_j\|_2&\lesssim\Delta t_N,\\
+    \|A_1-A_2\|_2
+    &\lesssim
+    \Delta t_N\|\theta_1-\theta_2\|_2,\\
+    \|\delta_j\|_2&\lesssim\Delta t_N,\\
+    \|\delta_1-\delta_2\|_2
+    &\lesssim
+    \Delta t_N\|\theta_1-\theta_2\|_2,\\
+    \|H_j\|_2&\lesssim\Delta t_N,\\
+    \|H_1-H_2\|_2
+    &\lesssim
+    \Delta t_N\|\theta_1-\theta_2\|_2.
+    \end{aligned}
+    \]
+
+    First, recalling that
+    $M(\theta)=\E_{P_N}[A_0A_0^T]$,
+    we have
+    \[
+    \begin{aligned}
+    M(\theta_1)-M(\theta_2)
+    =\E_{P_N}\big[
+    &(A_1-A_2)A_1^T\\
+    &+A_2(A_1-A_2)^T
+    \big].
+    \end{aligned}
+    \]
+    Hence,
+    \[
+    \|M(\theta_1)-M(\theta_2)\|_2
+    \lesssim
+    \Delta t_N^2\|\theta_1-\theta_2\|_2.
+    \]
+
+    Next, by the Jacobian decomposition,
+    \[
+    \mathcal R_J(\theta_j)
+    =
+    -\E_{P_N}[A_j\delta_j^T]
+    -\E_{P_N}[r_jH_j].
+    \]
+
+    For the first term, inserting
+    $A_2\delta_1^T$ gives
+    \[
+    \begin{aligned}
+    &\E_{P_N}[A_1\delta_1^T]
+    -\E_{P_N}[A_2\delta_2^T]\\
+    &\quad=
+    \E_{P_N}\big[
+    (A_1-A_2)\delta_1^T
+    +A_2(\delta_1-\delta_2)^T
+    \big].
+    \end{aligned}
+    \]
+    Therefore,
+    \[
+    \left\|
+    \E_{P_N}[A_1\delta_1^T]
+    -\E_{P_N}[A_2\delta_2^T]
+    \right\|_2
+    \lesssim
+    \Delta t_N^2\|\theta_1-\theta_2\|_2.
+    \]
+
+    For the second term, we have
+    \[
+    \begin{aligned}
+    &\E_{P_N}[r_1H_1]
+    -\E_{P_N}[r_2H_2]\\
+    &\quad=
+    \E_{P_N}[(r_1-r_2)H_1]
+    +\E_{P_N}[r_2(H_1-H_2)].
+    \end{aligned}
+    \]
+
+    By the definition of $\varepsilon_0$,
+    \[
+    \begin{aligned}
+    r_1-r_2
+    ={}&
+    -\mathcal I_1[
+    f(W;\theta_1)-f(W;\theta_2)]\\
+    &+
+    \E_{P_N}\left[
+    \mathcal I_1[
+    f(W;\theta_1)-f(W;\theta_2)]
+    \mid Z_{\mathrm{obs}}
+    \right].
+    \end{aligned}
+    \]
+    Thus,
+    \[
+    |r_1-r_2|
+    \lesssim
+    \Delta t_N\|\theta_1-\theta_2\|_2,
+    \]
+    and consequently,
+    \[
+    \|\E_{P_N}[(r_1-r_2)H_1]\|_2
+    \lesssim
+    \Delta t_N^2\|\theta_1-\theta_2\|_2.
+    \]
+
+    To bound the remaining term, note that
+    \[
+    \begin{aligned}
+    r_2-\Delta B
+    ={}&
+    \int_s^{s+\Delta t_N}
+    [f(X_u;\theta_0)+g(Z_u)]\,du\\
+    &-\mathcal I_1[f(W;\theta_2)]
+    -\varepsilon_0(Z_{\mathrm{obs}};\theta_2).
+    \end{aligned}
+    \]
+    By the uniform boundedness assumptions,
+    \[
+    |r_2-\Delta B|\lesssim\Delta t_N.
+    \]
+
+    Since $H_1-H_2$ is measurable with
+    respect to the information at the left
+    endpoint and the Brownian increment is
+    independent of that information,
+    \[
+    \E_{P_N}[\Delta B(H_1-H_2)]=0.
+    \]
+    Consequently,
+    \[
+    \begin{aligned}
+    &\|\E_{P_N}[r_2(H_1-H_2)]\|_2\\
+    &\quad=
+    \|\E_{P_N}[
+    (r_2-\Delta B)(H_1-H_2)]\|_2\\
+    &\quad\lesssim
+    \Delta t_N^2\|\theta_1-\theta_2\|_2.
+    \end{aligned}
+    \]
+
+    Combining the preceding estimates gives
+    \[
+    \|\mathcal R_J(\theta_1)
+    -\mathcal R_J(\theta_2)\|_2
+    \lesssim
+    \Delta t_N^2\|\theta_1-\theta_2\|_2.
+    \]
+    Since $J(\theta)=M(\theta)+\mathcal R_J(\theta)$,
+    the result follows.
+\end{proof}
+
+
+The Lipschitz bound immediately yields
+a deterministic estimate for
+$\mathcal E_{\mathrm{drift},t}'$.
+
+\begin{lemma}
+    \label{lemma:bound of E drift t'}
+    For any $t$ such that
+    $\hat\theta_t\in\Theta$,
+    \[
+    \|\mathcal E_{\mathrm{drift},t}'\|_2
+    \lesssim
+    \Delta t_N^2
+    \|\hat\theta_t-\theta_0\|_2.
+    \]
+\end{lemma}
+
+\begin{proof}
+    By the definition of $\bar J_t'$ and
+    Lemma \ref{lemma:Lipschitz of J},
+    \[
+    \begin{aligned}
+    \|\mathcal E_{\mathrm{drift},t}'\|_2
+    &\leq
+    \int_0^1
+    \|J(\theta_0+s(\hat\theta_t-\theta_0))
+    -J(\hat\theta_t)\|_2\,ds\\
+    &\lesssim
+    \Delta t_N^2
+    \|\hat\theta_t-\theta_0\|_2.
+    \end{aligned}
+    \]
+    Here the convexity of $\Theta$ ensures
+    that the line segment lies in $\Theta$.
+\end{proof}
+
+
+We next establish a Lipschitz bound for the
+population score.
+
+\begin{lemma}
+    \label{lemma:expecation of difference between psi0}
+    For any $\theta_1,\theta_2\in\Theta$,
+    \[
+    \begin{aligned}
+    &\left\|
+    \E_{P_N}[\psi_0(W;\theta_1)]
+    -
+    \E_{P_N}[\psi_0(W;\theta_2)]
+    \right\|_2\\
+    &\qquad\lesssim
+    \Delta t_N^2\|\theta_1-\theta_2\|_2.
+    \end{aligned}
+    \]
+\end{lemma}
+
+\begin{proof}
+    By the boundedness of $A_0$,
+    \[
+    \sup_{\theta\in\Theta}
+    \|M(\theta)\|_2
+    \lesssim\Delta t_N^2.
+    \]
+    Moreover, Lemma \ref{lemma:bound of R J}
+    and the boundedness of $\Theta$ imply
+    \[
+    \sup_{\theta\in\Theta}
+    \|\mathcal R_J(\theta)\|_2
+    \lesssim\Delta t_N^2.
+    \]
+    Consequently,
+    \[
+    \sup_{\theta\in\Theta}\|J(\theta)\|_2
+    \lesssim\Delta t_N^2.
+    \]
+
+    Since $J(\theta)$ is the Jacobian of
+    $\E_{P_N}[\psi_0(W;\theta)]$,
+    the mean value formula gives
+    \[
+    \begin{aligned}
+    &\E_{P_N}[\psi_0(W;\theta_1)]
+    -
+    \E_{P_N}[\psi_0(W;\theta_2)]\\
+    &\quad=
+    \int_0^1
+    J(\theta_2+s(\theta_1-\theta_2))
+    (\theta_1-\theta_2)\,ds.
+    \end{aligned}
+    \]
+    Therefore,
+    \[
+    \begin{aligned}
+    &\left\|
+    \E_{P_N}[\psi_0(W;\theta_1)]
+    -
+    \E_{P_N}[\psi_0(W;\theta_2)]
+    \right\|_2\\
+    &\qquad\lesssim
+    \Delta t_N^2\|\theta_1-\theta_2\|_2.
+    \end{aligned}
+    \]
+\end{proof}
+
+
+We now bound the change in the parameter
+estimator over a single iteration.
+
+\begin{lemma}
+    \label{lemma:bound for single step update}
+    Let $T$ denote the total number of
+    iteration steps. Under the good-parameter
+    condition, the following implication
+    holds with probability at least $1-2KQ_N$:
+    \[
+    \begin{aligned}
+    &\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}},
+    \quad k=1,\ldots,K,\quad 0\leq t\leq T\\
+    &\Longrightarrow\quad
+    \max_{0\leq t<T}
+    \|\hat\theta_{t+1}-\hat\theta_t\|_2\\
+    &\qquad\lesssim
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^{-1/2}u_N
+    +
+    \max_{0\leq t\leq T}
+    \|\hat\theta_t-\theta_0\|_2
+    +
+    \Delta t_N^{1/2}.
+    \end{aligned}
+    \]
+\end{lemma}
+
+\begin{proof}
+    By the update formula,
+    \[
+    \|\hat\theta_{t+1}-\hat\theta_t\|_2
+    \leq
+    \|P_t\|_2\|\hat\Psi_t\|_2.
+    \]
+
+    Recall the decomposition
+    \[
+    \begin{aligned}
+    \hat\Psi_t
+    ={}&
+    \frac1K\sum_{k=1}^K
+    (R_{k,t}^{(1)}+R_{k,t}^{(2)})\\
+    &+
+    \E_{P_N}[\psi_0(W;\hat\theta_t)].
+    \end{aligned}
+    \]
+
+    By Lemmas \ref{lemma:Bound of R k,t 1}
+    and \ref{lemma:bound of R k,t 2},
+    \[
+    \begin{aligned}
+    &\max_{0\leq t\leq T}
+    \left\|
+    \frac1K\sum_{k=1}^K
+    (R_{k,t}^{(1)}+R_{k,t}^{(2)})
+    \right\|_2\\
+    &\qquad\lesssim
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^{3/2}u_N
+    +
+    \Delta t_N^2N^{-1/2}
+    \end{aligned}
+    \]
+    with probability at least $1-KQ_N$,
+    under the stated good-parameter condition.
+
+    Next, by Lemma
+    \ref{lemma:expecation of difference between psi0},
+    \[
+    \begin{aligned}
+    &\|\E_{P_N}[\psi_0(W;\hat\theta_t)]
+    -\E_{P_N}[\psi_0(W;\theta_0)]\|_2\\
+    &\qquad\lesssim
+    \Delta t_N^2\|\hat\theta_t-\theta_0\|_2.
+    \end{aligned}
+    \]
+
+    At $\theta=\theta_0$,
+    Eq.\ \ref{eq:fundmental substitution for Delta Y}
+    gives
+    \[
+    r_0(W;\theta_0)
+    =
+    R-\E_{P_N}[R\mid Z_{\mathrm{obs}}]
+    +\Delta B.
+    \]
+    Since
+    \[
+    \E_{P_N}[A_0(W;\theta_0)
+    \mid Z_{\mathrm{obs}}]=0
+    \]
+    and the Brownian increment is independent
+    of the left-endpoint information and of
+    $Z$, we have
+    \[
+    \E_{P_N}[\Delta B\,A_0(W;\theta_0)]=0.
+    \]
+    Consequently,
+    \[
+    \E_{P_N}[\psi_0(W;\theta_0)]
+    =
+    \E_{P_N}[RA_0(W;\theta_0)].
+    \]
+    By Lemma \ref{lemma:bound of R},
+    \[
+    \begin{aligned}
+    \|\E_{P_N}[\psi_0(W;\theta_0)]\|_2
+    &\leq
+    \E_{P_N}[|R|\|A_0(W;\theta_0)\|_2]\\
+    &\lesssim\Delta t_N^{5/2}.
+    \end{aligned}
+    \]
+
+    Combining these estimates gives
+    \[
+    \begin{aligned}
+    \|\hat\Psi_t\|_2
+    \lesssim{}&
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^{3/2}u_N
+    +\Delta t_N^2N^{-1/2}\\
+    &+\Delta t_N^2
+    \|\hat\theta_t-\theta_0\|_2
+    +\Delta t_N^{5/2}.
+    \end{aligned}
+    \]
+
+    Moreover, Lemma \ref{lemma:bound of E M,t}
+    gives
+    \[
+    \|P_t\|_2\lesssim\Delta t_N^{-2}
+    \]
+    with probability at least $1-KQ_N$
+    under the same good-parameter condition.
+
+    Taking a union bound over the two
+    high-probability bounds, we obtain
+    \[
+    \begin{aligned}
+    \|\hat\theta_{t+1}-\hat\theta_t\|_2
+    \lesssim{}&
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^{-1/2}u_N\\
+    &+N^{-1/2}
+    +\|\hat\theta_t-\theta_0\|_2
+    +\Delta t_N^{1/2}.
+    \end{aligned}
+    \]
+    Since $b_N\geq1$, $u_N\geq1$, and
+    $\Delta t_N\to0$, the term $N^{-1/2}$
+    is absorbed by
+    $\sqrt{b_N/N}\,\Delta t_N^{-1/2}u_N$.
+    Taking the maximum over $t$ proves the result.
+\end{proof}
+
+
+Finally, we establish the bound for
+$\mathcal E_{\mathrm{drift},t}$.
+
+\begin{lemma}
+    \label{lemma:bound of E drift t}
+    Let $T$ denote the total number of
+    iteration steps. Under the good-parameter
+    condition, the following implication
+    holds with probability at least $1-2KQ_N$:
+    \[
+    \begin{aligned}
+    &\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}},
+    \quad k=1,\ldots,K,\quad 0\leq t\leq T\\
+    &\Longrightarrow\quad
+    \max_{0\leq t<T}
+    \|\mathcal E_{\mathrm{drift},t}\|_2\\
+    &\qquad\lesssim
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^{3/2}u_N
+    +
+    \Delta t_N^2
+    \max_{0\leq t\leq T}
+    \|\hat\theta_t-\theta_0\|_2
+    +
+    \Delta t_N^{5/2}.
+    \end{aligned}
+    \]
+\end{lemma}
+
+\begin{proof}
+    By the definition of $\bar J_t$ and
+    Lemma \ref{lemma:Lipschitz of J},
+    \[
+    \begin{aligned}
+    \|\mathcal E_{\mathrm{drift},t}\|_2
+    &\leq
+    \int_0^1
+    \|J(\hat\theta_t+
+    s(\hat\theta_{t+1}-\hat\theta_t))
+    -J(\hat\theta_t)\|_2\,ds\\
+    &\lesssim
+    \Delta t_N^2
+    \|\hat\theta_{t+1}-\hat\theta_t\|_2.
+    \end{aligned}
+    \]
+
+    By Lemma
+    \ref{lemma:bound for single step update},
+    \[
+    \begin{aligned}
+    \|\mathcal E_{\mathrm{drift},t}\|_2
+    \lesssim{}&
+    \sqrt{\frac{b_N}{N}}\,
+    \Delta t_N^{3/2}u_N\\
+    &+\Delta t_N^2
+    \|\hat\theta_t-\theta_0\|_2
+    +\Delta t_N^{5/2}.
+    \end{aligned}
+    \]
+    Since the single-step update bound holds
+    uniformly over all iteration indices,
+    taking the maximum over $t=0,\ldots,T-1$
+    proves the result.
+\end{proof}
+
+
+\subsection{Refined Bound of $R_{k,t+1}^{(1)}-R_{k,t}^{(1)}$}
+
+We establish a refined empirical process bound
+for the difference between two consecutive scores.
+
+Throughout this subsection, we use the parameter
+choices specified in Phase I:
+\[
+\boxed{
+b_N=
+\left\lceil
+\frac{2\log N}{c_{\mathrm{mix}}\Delta t_N}
+\right\rceil+1,
+\qquad
+q=64,
+\qquad
+u_N=(b_N(\log N)^2)^{1/32}.
+}
+\]
+In particular,
+\[
+b_N\asymp\frac{\log N}{\Delta t_N},
+\qquad
+u_N\asymp
+\Delta t_N^{-1/32}(\log N)^{3/32}.
+\]
+
+Let $r_N>0$ be a deterministic sequence satisfying
+$r_N\leq1$ for sufficiently large $N$.
+For each fold $k$, define
+\[
+\begin{aligned}
+\mathcal F_{3,k,N}
+=\big\{&
+\psi_j(W;\theta_1,\hat\eta_k(\cdot;\theta_1))
+-\psi_j(W;\theta_2,\hat\eta_k(\cdot;\theta_2)):
+\\
+&\theta_1,\theta_2\in\Theta_{k,N}^{\mathrm{good}},
+\quad
+\|\theta_1-\theta_2\|_2\leq r_N,
+\\
+&j=1,\ldots,d_\theta
+\big\}.
+\end{aligned}
+\]
+Since
+\[
+\mathcal F_{3,k,N}
+\subseteq
+\mathcal F_{1,k,N}-\mathcal F_{1,k,N},
+\]
+we may take
+\[
+F_{3,k,N}=2F_{1,k,N}
+\]
+as an envelope of $\mathcal F_{3,k,N}$.
+By Lemma \ref{lemma:bound of F 1,k,N},
+for every fixed $q\geq2$,
+\[
+\|F_{3,k,N}\|_{P_N,q}
+\lesssim\Delta t_N^{3/2}.
+\]
+
+Moreover, the entropy condition for
+$\mathcal F_{1,k,N}$ implies the corresponding
+uniform entropy condition for $\mathcal F_{3,k,N}$,
+after changing the fixed constants in the entropy bound.
+
+
+We first establish a refined $L^2$ bound
+for this function class.
+
+\begin{lemma}
+    \label{lemma:refined-F3-variance}
+    Uniformly over $k=1,\ldots,K$,
+    \[
+    \sup_{h\in\mathcal F_{3,k,N}}
+    \|h\|_{P_N,2}
+    \lesssim
+    \Delta t_N^{3/2}
+    (r_N+N^{-1/4}).
+    \]
+\end{lemma}
+
+\begin{proof}
+    Fix $\theta_1,\theta_2\in
+    \Theta_{k,N}^{\mathrm{good}}$ with
+    $\|\theta_1-\theta_2\|_2\leq r_N$,
+    and let
+    $\eta_i=\hat\eta_k(\cdot;\theta_i)$.
+
+    By the triangle inequality,
+    \[
+    \begin{aligned}
+    &\|\psi(W;\theta_1,\eta_1)
+    -\psi(W;\theta_2,\eta_2)\|_{P_N,2}
+    \\
+    &\quad\leq
+    \|\psi_0(W;\theta_1)
+    -\psi_0(W;\theta_2)\|_{P_N,2}
+    \\
+    &\qquad+
+    \sum_{i=1}^2
+    \|\psi(W;\theta_i,\eta_i)
+    -\psi_0(W;\theta_i)\|_{P_N,2}.
+    \end{aligned}
+    \]
+
+    We first bound the population-score difference.
+    By the boundedness of the derivatives of $f$
+    and the definitions of $\varepsilon_0$ and $G_0$,
+    \[
+    \begin{aligned}
+    |r_0(W;\theta_1)-r_0(W;\theta_2)|
+    &\lesssim
+    \Delta t_N\|\theta_1-\theta_2\|_2,\\
+    \|A_0(W;\theta_1)-A_0(W;\theta_2)\|_2
+    &\lesssim
+    \Delta t_N\|\theta_1-\theta_2\|_2.
+    \end{aligned}
+    \]
+    Moreover,
+    \[
+    \sup_{\theta\in\Theta}
+    \|A_0(W;\theta)\|_2
+    \lesssim\Delta t_N,
+    \]
+    and
+    \[
+    \sup_{\theta\in\Theta}
+    |r_0(W;\theta)|
+    \lesssim|\Delta B|+\Delta t_N.
+    \]
+
+    Inserting the intermediate term
+    $r_0(W;\theta_2)A_0(W;\theta_1)$ gives
+    \[
+    \begin{aligned}
+    &\psi_0(W;\theta_1)-\psi_0(W;\theta_2)
+    \\
+    &\quad=
+    \big(r_0(W;\theta_1)-r_0(W;\theta_2)\big)
+    A_0(W;\theta_1)
+    \\
+    &\qquad+
+    r_0(W;\theta_2)
+    \big(A_0(W;\theta_1)-A_0(W;\theta_2)\big).
+    \end{aligned}
+    \]
+    Consequently,
+    \[
+    \begin{aligned}
+    &\|\psi_0(W;\theta_1)
+    -\psi_0(W;\theta_2)\|_2\\
+    &\qquad\lesssim
+    \Delta t_N(|\Delta B|+\Delta t_N)
+    \|\theta_1-\theta_2\|_2.
+    \end{aligned}
+    \]
+    Taking $L^2(P_N)$ norms and using
+    $\|\Delta B\|_{P_N,2}\asymp\Delta t_N^{1/2}$
+    yields
+    \[
+    \begin{aligned}
+    &\|\psi_0(W;\theta_1)
+    -\psi_0(W;\theta_2)\|_{P_N,2}\\
+    &\qquad\lesssim
+    \Delta t_N^{3/2}
+    \|\theta_1-\theta_2\|_2.
+    \end{aligned}
+    \]
+
+    Next, fix $\theta\in\Theta$ and
+    $\eta=(\varepsilon,G)\in\mathcal T_N(\theta)$.
+    Write
+    \[
+    \delta_\varepsilon
+    =\varepsilon-\varepsilon_0(\cdot;\theta),
+    \qquad
+    \delta_G=G-G_0(\cdot;\theta).
+    \]
+    The product expansion gives
+    \[
+    \begin{aligned}
+    &\psi(W;\theta,\eta)-\psi_0(W;\theta)
+    \\
+    &\quad=
+    r_0(W;\theta)\delta_G
+    -\delta_\varepsilon A_0(W;\theta)
+    -\delta_\varepsilon\delta_G.
+    \end{aligned}
+    \]
+
+    By the definition of $\varepsilon_0$,
+    \[
+    \begin{aligned}
+    r_0(W;\theta)
+    ={}&
+    \Delta B
+    +\int_s^{s+\Delta t_N}
+    [f(X_u;\theta_0)+g(Z_u)]\,du\\
+    &-\mathcal I_1[f(W;\theta)]
+    -\varepsilon_0(Z_{\mathrm{obs}};\theta).
+    \end{aligned}
+    \]
+    The uniform boundedness assumptions imply
+    \[
+    |r_0(W;\theta)-\Delta B|
+    \lesssim\Delta t_N.
+    \]
+    Since the Brownian motion is independent
+    of the exogenous process $Z$,
+    \[
+    \E_{P_N}
+    [|\Delta B|^2\mid Z_{\mathrm{obs}}]
+    =\Delta t_N.
+    \]
+    Therefore,
+    \[
+    \E_{P_N}
+    [|r_0(W;\theta)|^2\mid Z_{\mathrm{obs}}]
+    \lesssim\Delta t_N.
+    \]
+
+    Since $\delta_G$ is
+    $\sigma(Z_{\mathrm{obs}})$-measurable,
+    \[
+    \begin{aligned}
+    &\|r_0(W;\theta)\delta_G\|_{P_N,2}^2\\
+    &\quad=
+    \E_{P_N}\left[
+    \|\delta_G\|_2^2
+    \E_{P_N}
+    [|r_0(W;\theta)|^2\mid Z_{\mathrm{obs}}]
+    \right]\\
+    &\quad\lesssim
+    \Delta t_N\|\delta_G\|_{P_N,2}^2.
+    \end{aligned}
+    \]
+
+    Furthermore, the uniform bounds on the nuisance
+    realization sets imply
+    \[
+    \begin{aligned}
+    \|\delta_\varepsilon A_0(W;\theta)\|_{P_N,2}
+    &\lesssim
+    \Delta t_N\|\delta_\varepsilon\|_{P_N,2},\\
+    \|\delta_\varepsilon\delta_G\|_{P_N,2}
+    &\lesssim
+    \Delta t_N\|\delta_\varepsilon\|_{P_N,2}.
+    \end{aligned}
+    \]
+    Combining these estimates with the uniform
+    nuisance estimation error bound yields
+    \[
+    \begin{aligned}
+    &\|\psi(W;\theta,\eta)
+    -\psi_0(W;\theta)\|_{P_N,2}\\
+    &\quad\lesssim
+    \Delta t_N^{1/2}
+    \|\eta-\eta_0(\cdot;\theta)\|_{P_N,2}\\
+    &\quad\lesssim
+    \Delta t_N^{3/2}N^{-1/4}.
+    \end{aligned}
+    \]
+
+    Returning to the initial decomposition,
+    \[
+    \begin{aligned}
+    &\|\psi(W;\theta_1,\eta_1)
+    -\psi(W;\theta_2,\eta_2)\|_{P_N,2}\\
+    &\qquad\lesssim
+    \Delta t_N^{3/2}
+    \left(
+    \|\theta_1-\theta_2\|_2+N^{-1/4}
+    \right)\\
+    &\qquad\lesssim
+    \Delta t_N^{3/2}(r_N+N^{-1/4}).
+    \end{aligned}
+    \]
+    The bound is uniform over all admissible
+    $\theta_1,\theta_2$ and their nuisance estimators.
+    Taking the supremum proves the result.
+\end{proof}
+
+
+We now apply the maximal inequality to
+$\mathcal F_{3,k,N}$.
+
+\begin{lemma}
+    \label{lemma:refined empirical process}
+    Let $T$ denote the total number of iteration steps.
+    For any deterministic $0<r_N\leq1$, define
+    \[
+    Q_N=
+    b_Nu_N^{-32}
+    +
+    C_{\mathrm{mix}}N
+    \exp\left(
+    -c_{\mathrm{mix}}(b_N-1)\Delta t_N
+    \right).
+    \]
+    The following implication holds with probability
+    at least $1-KQ_N$:
+    \[
+    \left.
+    \begin{aligned}
+    &\hat\theta_t\in\Theta_{k,N}^{\mathrm{good}},
+    &&k=1,\ldots,K,\quad 0\leq t\leq T,\\
+    &\|\hat\theta_{t+1}-\hat\theta_t\|_2\leq r_N,
+    &&0\leq t<T
+    \end{aligned}
+    \right\}
+    \]
+    \[
+    \Longrightarrow\quad
+    \begin{aligned}
+    &\max_{\substack{1\leq k\leq K\\0\leq t<T}}
+    \|R_{k,t+1}^{(1)}-R_{k,t}^{(1)}\|_2\\
+    &\quad\lesssim
+    \frac{\Delta t_N^{3/2}}{\sqrt N}
+    \left[
+    \sqrt{b_Nu_N}(r_N+N^{-1/4})
+    +
+    \sqrt{b_N}
+    \left(\frac{N}{b_N}\right)^{-31/64}u_N
+    \right].
+    \end{aligned}
+    \]
+    Under the specified choices of $b_N,u_N,q$,
+    \[
+    \boxed{Q_N=O((\log N)^{-2}).}
+    \]
+\end{lemma}
+
+\begin{proof}
+    Fix $k$ and condition on the training data $I_k^c$.
+    Under this conditioning, $\mathcal F_{3,k,N}$
+    is fixed.
+
+    By Lemma \ref{lemma:refined-F3-variance},
+    \[
+    \sup_{h\in\mathcal F_{3,k,N}}
+    \|h\|_{P_N,2}
+    \lesssim
+    \Delta t_N^{3/2}(r_N+N^{-1/4}).
+    \]
+    Moreover, for $q=64$,
+    \[
+    \|F_{3,k,N}\|_{P_N,64}
+    \lesssim\Delta t_N^{3/2}.
+    \]
+
+    Choose a sufficiently large constant $C_0>0$ and set
+    \[
+    \overline\sigma_{3,N}
+    =
+    C_0\Delta t_N^{3/2}(r_N+N^{-1/4}),
+    \]
+    \[
+    \sigma_{3,k,N}
+    =
+    \min\left\{
+    \overline\sigma_{3,N},
+    \|F_{3,k,N}\|_{P_N,2}
+    \right\}.
+    \]
+    Then
+    \[
+    \sup_{h\in\mathcal F_{3,k,N}}
+    \|h\|_{P_N,2}
+    \leq\sigma_{3,k,N}
+    \leq\|F_{3,k,N}\|_{P_N,2}.
+    \]
+    If $\|F_{3,k,N}\|_{P_N,2}=0$,
+    the empirical process vanishes and the conclusion
+    follows immediately. We henceforth consider
+    the nontrivial case.
+
+    Define
+    \[
+    L_{3,k,N}
+    =
+    \log\left(
+    \frac{
+    a\|F_{3,k,N}\|_{P_N,2}
+    }{\sigma_{3,k,N}}
+    \right).
+    \]
+    Since
+    \[
+    \|F_{3,k,N}\|_{P_N,2}
+    \lesssim\Delta t_N^{3/2},
+    \]
+    and $r_N+N^{-1/4}\geq N^{-1/4}$,
+    we have
+    \[
+    \frac{\|F_{3,k,N}\|_{P_N,2}}
+    {\sigma_{3,k,N}}
+    \lesssim N^{1/4}.
+    \]
+    Hence
+    \[
+    L_{3,k,N}\lesssim\log N.
+    \]
+
+    The entropy bound for $\mathcal F_{3,k,N}$
+    follows from the entropy bound for
+    $\mathcal F_{1,k,N}$ and
+    \[
+    \mathcal F_{3,k,N}
+    \subseteq
+    \mathcal F_{1,k,N}-\mathcal F_{1,k,N}.
+    \]
+    Therefore, Lemma
+    \ref{lemma:corollary of maximal inequality}
+    applies to each coupled subsequence.
+
+    Partition each evaluation fold into $b_N$
+    subsequences, with lengths
+    $m_{r,N}\asymp N/b_N$.
+    By Berbee's coupling lemma, each subsequence
+    can be replaced by an independent sequence
+    with marginal law $P_N$, and the total coupling
+    failure probability is bounded by
+    \[
+    C_{\mathrm{mix}}N
+    \exp\left(
+    -c_{\mathrm{mix}}(b_N-1)\Delta t_N
+    \right).
+    \]
+
+    For each coupled subsequence, the maximal inequality
+    with $q=64$ and $u=u_N$ gives
+    \[
+    \begin{aligned}
+    \|\mathbb G_{r,N}^*\|_{\mathcal F_{3,k,N}}
+    \lesssim{}&
+    \sigma_{3,k,N}
+    \left(\sqrt{L_{3,k,N}}+\sqrt{u_N}\right)\\
+    &+
+    m_{r,N}^{-31/64}
+    \|F_{3,k,N}\|_{P_N,64}\\
+    &\qquad\times
+    \left(L_{3,k,N}+\sqrt{u_N}+u_N\right)
+    \end{aligned}
+    \]
+    with conditional probability at least
+    $1-u_N^{-32}$.
+
+    Substituting the bounds above gives
+    \[
+    \begin{aligned}
+    \|\mathbb G_{r,N}^*\|_{\mathcal F_{3,k,N}}
+    \lesssim
+    \Delta t_N^{3/2}
+    \Big[
+    &(r_N+N^{-1/4})
+    (\sqrt{\log N}+\sqrt{u_N})\\
+    &+
+    \left(\frac{N}{b_N}\right)^{-31/64}
+    (\log N+\sqrt{u_N}+u_N)
+    \Big].
+    \end{aligned}
+    \]
+
+    The assumed upper bound
+    $\Delta t_N=o(N^{-1/3})$ implies
+    \[
+    u_N\gg\log N.
+    \]
+    Therefore, the preceding display simplifies to
+    \[
+    \begin{aligned}
+    \|\mathbb G_{r,N}^*\|_{\mathcal F_{3,k,N}}
+    \lesssim
+    \Delta t_N^{3/2}
+    \left[
+    (r_N+N^{-1/4})\sqrt{u_N}
+    +
+    \left(\frac{N}{b_N}\right)^{-31/64}u_N
+    \right].
+    \end{aligned}
+    \]
+
+    Aggregating the $b_N$ coupled subsequences,
+    as in Lemma \ref{lemma:Bound of R k,t 1},
+    yields
+    \[
+    \begin{aligned}
+    \|\mathbb G_{n,k}^*\|_{\mathcal F_{3,k,N}}
+    \lesssim
+    \sqrt{b_N}\,\Delta t_N^{3/2}
+    \Big[
+    &(r_N+N^{-1/4})\sqrt{u_N}\\
+    &+
+    \left(\frac{N}{b_N}\right)^{-31/64}u_N
+    \Big]
+    \end{aligned}
+    \]
+    with conditional probability at least
+    $1-b_Nu_N^{-32}$.
+
+    Combining this with the coupling bound gives
+    \[
+    \begin{aligned}
+    \|\mathbb G_{n,k}\|_{\mathcal F_{3,k,N}}
+    \lesssim
+    \sqrt{b_N}\,\Delta t_N^{3/2}
+    \Big[
+    &(r_N+N^{-1/4})\sqrt{u_N}\\
+    &+
+    \left(\frac{N}{b_N}\right)^{-31/64}u_N
+    \Big]
+    \end{aligned}
+    \]
+    with probability at least $1-Q_N$.
+
+    Whenever
+    $\hat\theta_t,\hat\theta_{t+1}
+    \in\Theta_{k,N}^{\mathrm{good}}$
+    and
+    $\|\hat\theta_{t+1}-\hat\theta_t\|_2\leq r_N$,
+    the definition of $\mathcal F_{3,k,N}$ gives
+    \[
+    \begin{aligned}
+    &\|R_{k,t+1}^{(1)}-R_{k,t}^{(1)}\|_2\\
+    &\qquad\lesssim
+    \frac1{\sqrt n}
+    \|\mathbb G_{n,k}\|_{\mathcal F_{3,k,N}}.
+    \end{aligned}
+    \]
+    Since $n=N/K$ with fixed $K$, we conclude that
+    \[
+    \begin{aligned}
+    &\max_{\substack{1\leq k\leq K\\0\leq t<T}}
+    \|R_{k,t+1}^{(1)}-R_{k,t}^{(1)}\|_2\\
+    &\quad\lesssim
+    \frac{\Delta t_N^{3/2}}{\sqrt N}
+    \left[
+    \sqrt{b_Nu_N}(r_N+N^{-1/4})
+    +
+    \sqrt{b_N}
+    \left(\frac{N}{b_N}\right)^{-31/64}u_N
+    \right].
+    \end{aligned}
+    \]
+
+    Finally, by the specified choices,
+    \[
+    b_Nu_N^{-32}
+    =
+    \frac1{(\log N)^2},
+    \]
+    and
+    \[
+    \begin{aligned}
+    &C_{\mathrm{mix}}N
+    \exp\left(
+    -c_{\mathrm{mix}}(b_N-1)\Delta t_N
+    \right)\\
+    &\qquad\leq C_{\mathrm{mix}}N^{-1}.
+    \end{aligned}
+    \]
+    Thus
+    \[
+    Q_N=O((\log N)^{-2}).
+    \]
+    A union bound over the $K$ folds proves the
+    claimed high-probability implication.
+\end{proof}
+
+
+\subsection{Bound of $e_T$}
+
+
+Under Assumption \ref{assimption:general assumption},
+\[
+N^{-3/8}=o(\Delta t_N),
+\qquad
+\Delta t_N=o(N^{-1/3}).
+\]
+Choose
+\[
+\boxed{
+b_N=
+\left\lceil
+\frac{2\log N}{c_{\mathrm{mix}}\Delta t_N}
+\right\rceil+1,
+\qquad
+q=64,
+\qquad
+u_N=(b_N(\log N)^2)^{1/32}.
+}
+\]
+Since $K$ is fixed and $n=N/K$,
+\[
+b_N=o(n),
+\qquad
+\frac{n}{b_N}\longrightarrow\infty.
+\]
+Moreover,
+\[
+\begin{aligned}
+Q_N
+&:=
+b_Nu_N^{-32}
++
+C_{\mathrm{mix}}N
+\exp\left(
+-c_{\mathrm{mix}}(b_N-1)\Delta t_N
+\right)\\
+&=O((\log N)^{-2}).
+\end{aligned}
+\]
+
+\begin{lemma}[Empirical fluctuation at $\theta_0$]
+\label{lemma:empirical fluctuation at theta0}
+Under Assumption
+\ref{assimption:general assumption} and the independence
+of the Brownian motion and the entire process $Z$,
+\[
+\boxed{
+\left\|
+\mathbb E_N[\psi_0(W;\theta_0)]
+-
+\mathbb E_{P_N}[\psi_0(W;\theta_0)]
+\right\|_2
+=
+O_P(N^{-1/2}\Delta t_N^{3/2}).
+}
+\]
+\end{lemma}
+
+\begin{proof}
+By \eqref{eq:fundmental substitution for Delta Y},
+\[
+\psi_0(W;\theta_0)
+=
+\left(
+\Delta B+R-\mathbb E_{P_N}[R\mid Z_{\mathrm{obs}}]
+\right)A_0(W;\theta_0).
+\]
+Write
+\[
+U(W)=\Delta B A_0(W;\theta_0),
+\qquad
+V(W)=
+\left(
+R-\mathbb E_{P_N}[R\mid Z_{\mathrm{obs}}]
+\right)A_0(W;\theta_0).
+\]
+Thus $\psi_0=U+V$.
+
+By the boundedness of $\nabla_\theta f$ and the
+definition of $\mathcal I_2$,
+\[
+\|A_0(W;\theta_0)\|_2\lesssim \Delta t_N.
+\]
+For the $i$-th observation interval, let
+\[
+C_i=\nabla_\theta f(X_{s_i};\theta_0),
+\qquad
+G_i=G_0(Z_{\mathrm{obs},i};\theta_0).
+\]
+The left-endpoint Euler rule gives
+\[
+A_0(W_i;\theta_0)=-\Delta t_N C_i+G_i.
+\]
+Consequently,
+\[
+U_i=U_i^{(1)}+U_i^{(2)},
+\]
+where
+\[
+U_i^{(1)}=-\Delta t_N\Delta B_i C_i,
+\qquad
+U_i^{(2)}=\Delta B_iG_i.
+\]
+
+Since $X_t$ is adapted and $B_t$ is Brownian with respect
+to the underlying filtration,
+\[
+\mathbb E[\Delta B_i\mid\mathcal F_{s_i}]=0.
+\]
+Thus $U_i^{(1)}$ is a martingale difference, and for
+$i<j$ on the same trajectory,
+\[
+\mathbb E\langle U_i^{(1)},U_j^{(1)}\rangle=0.
+\]
+Uniform boundedness of $C_i$ yields
+\[
+\begin{aligned}
+\mathbb E\|U_i^{(1)}\|_2^2
+&\lesssim
+\Delta t_N^2\mathbb E[(\Delta B_i)^2]\\
+&\lesssim \Delta t_N^3.
+\end{aligned}
+\]
+Therefore, using independence of the $K$ trajectories,
+\[
+\mathbb E\left\|
+\sum_{i=1}^N U_i^{(1)}
+\right\|_2^2
+\lesssim N\Delta t_N^3.
+\]
+
+By the definition of $G_0$ and boundedness of
+$\nabla_\theta f$,
+\[
+\sup_z\|G_0(z;\theta_0)\|_2\lesssim \Delta t_N.
+\]
+Since the entire Brownian motion is independent of the
+entire process $Z$, the variables $U_i^{(2)}$ have zero
+mean and are uncorrelated across distinct intervals on
+the same trajectory. Furthermore,
+\[
+\mathbb E\|U_i^{(2)}\|_2^2
+=
+\mathbb E[(\Delta B_i)^2]\mathbb E\|G_i\|_2^2
+\lesssim \Delta t_N^3.
+\]
+It follows that
+\[
+\mathbb E\left\|
+\sum_{i=1}^N U_i^{(2)}
+\right\|_2^2
+\lesssim N\Delta t_N^3.
+\]
+Consequently,
+\[
+\left\|
+\mathbb E_N[U]-\mathbb E_{P_N}[U]
+\right\|_{L^2}
+\lesssim N^{-1/2}\Delta t_N^{3/2}.
+\]
+
+It remains to control $V$. By Lemma
+\ref{lemma:bound of R},
+\[
+|R|\lesssim \Delta t_N,
+\qquad
+\|V(W)\|_2\lesssim \Delta t_N^2.
+\]
+The variable $V_i$ is measurable with respect to the
+corresponding observation segment. Hence, for every
+coordinate $j$ and lag $\ell\geq1$, the covariance
+inequality for absolutely regular sigma-fields gives
+\[
+\begin{aligned}
+|\operatorname{Cov}(V_{i,j},V_{i+\ell,j})|
+&\lesssim
+\Delta t_N^4\beta_X((\ell-1)\Delta t_N)\\
+&\lesssim
+\Delta t_N^4e^{-c_{\mathrm{mix}}\ell \Delta t_N},
+\end{aligned}
+\]
+where the constant absorbs the factor
+$e^{c_{\mathrm{mix}}\Delta t_N}$.
+
+Since
+\[
+\sum_{\ell=1}^{n-1}
+e^{-c_{\mathrm{mix}}\ell \Delta t_N}
+\lesssim \Delta t_N^{-1},
+\]
+the independence of the $K$ trajectories yields
+\[
+\begin{aligned}
+&\mathbb E\left\|
+\mathbb E_N[V]-\mathbb E_{P_N}[V]
+\right\|_2^2\\
+&\quad\lesssim
+\frac1N\left(
+\Delta t_N^4+
+\Delta t_N^4\sum_{\ell=1}^{n-1}
+e^{-c_{\mathrm{mix}}\ell \Delta t_N}
+\right)\\
+&\quad\lesssim \frac{\Delta t_N^3}{N}.
+\end{aligned}
+\]
+Combining the bounds for $U$ and $V$, and applying
+Chebyshev's inequality, proves the lemma.
+\end{proof}
+
+
+\begin{lemma}[Local empirical process around $\theta_0$]
+\label{lemma:local empirical process around theta0}
+Fix a fold $k$ and a deterministic radius $0<r\leq\rho$.
+Let $b_N$ and $u_N$ satisfy
+\[
+1\leq b_N<n,\qquad
+\frac{n}{b_N}\longrightarrow\infty,
+\qquad
+\frac{\log N}{u_N}\longrightarrow0,
+\]
+where $n=N/K$ and $K$ is fixed. Conditional on
+$I_k^c$, with probability at least $1-Q_N$,
+\[
+\begin{aligned}
+&\sup_{\substack{
+\theta\in\Theta_{k,N}^{\mathrm{good}}\\
+\|\theta-\theta_0\|_2\leq r
+}}
+\left\|
+\frac1{\sqrt n}\mathbb G_{n,k}
+\left[
+\psi(W;\theta,\hat\eta_k(\cdot;\theta))
+-\psi_0(W;\theta_0)
+\right]
+\right\|_2\\
+&\quad\lesssim
+\frac{\Delta t_N^{3/2}}{\sqrt N}
+\left[
+\sqrt{b_Nu_N}(r+N^{-1/4})
++
+\sqrt{b_N}
+\left(\frac{N}{b_N}\right)^{-31/64}u_N
+\right],
+\end{aligned}
+\]
+where
+\[
+Q_N=
+b_Nu_N^{-32}
++
+C_{\mathrm{mix}}N
+\exp\left(
+-c_{\mathrm{mix}}(b_N-1)\Delta t_N
+\right).
+\]
+The implicit constant is independent of $N$, $r$, and
+the realized training data.
+\end{lemma}
+
+\begin{proof}
+Fix $k$ and condition on $I_k^c$.
+The nuisance realization set and the corresponding
+function classes are then fixed, and the evaluation
+observations in $I_k$ retain their original distribution.
+
+For $\theta\in\Theta_{k,N}^{\mathrm{good}}$, write
+\[
+\delta_\varepsilon
+=
+\hat\varepsilon_k(\cdot;\theta)
+-\varepsilon_0(\cdot;\theta),
+\qquad
+\delta_G
+=
+\hat G_k(\cdot;\theta)-G_0(\cdot;\theta).
+\]
+The product expansion gives
+\[
+\begin{aligned}
+&\psi(W;\theta,\hat\eta_k(\cdot;\theta))
+-\psi_0(W;\theta)\\
+&\quad=
+r_0(W;\theta)\delta_G
+-\delta_\varepsilon A_0(W;\theta)
+-\delta_\varepsilon\delta_G.
+\end{aligned}
+\]
+
+By the nuisance estimation rate and the uniform bounds
+on the nuisance realization sets,
+\[
+\|\delta_\varepsilon\|_{P_N,2}
++
+\|\delta_G\|_{P_N,2}
+\lesssim
+\Delta t_N N^{-1/4},
+\]
+and
+\[
+\|\delta_\varepsilon\|_\infty
++
+\|\delta_G\|_\infty
+\lesssim \Delta t_N.
+\]
+Moreover, the preceding conditional moment bound gives
+\[
+\mathbb E_{P_N}
+\left[
+|r_0(W;\theta)|^2
+\mid Z_{\mathrm{obs}}
+\right]
+\lesssim\Delta t_N.
+\]
+Since $\delta_G$ is measurable with respect to
+$Z_{\mathrm{obs}}$, it follows that
+\[
+\begin{aligned}
+\|r_0(W;\theta)\delta_G\|_{P_N,2}^2
+&=
+\mathbb E_{P_N}\left[
+|\delta_G|^2
+\mathbb E_{P_N}
+\left[|r_0(W;\theta)|^2\mid Z_{\mathrm{obs}}\right]
+\right]\\
+&\lesssim
+\Delta t_N\|\delta_G\|_{P_N,2}^2\\
+&\lesssim
+\Delta t_N^3N^{-1/2}.
+\end{aligned}
+\]
+Consequently,
+\[
+\|r_0(W;\theta)\delta_G\|_{P_N,2}
+\lesssim
+\Delta t_N^{3/2}N^{-1/4}.
+\]
+Using $\|A_0(W;\theta)\|_\infty\lesssim\Delta t_N$,
+we also have
+\[
+\|\delta_\varepsilon A_0(W;\theta)\|_{P_N,2}
+\lesssim
+\Delta t_N^2N^{-1/4}
+\lesssim
+\Delta t_N^{3/2}N^{-1/4},
+\]
+and
+\[
+\begin{aligned}
+\|\delta_\varepsilon\delta_G\|_{P_N,2}
+&\leq
+\|\delta_G\|_\infty
+\|\delta_\varepsilon\|_{P_N,2}\\
+&\lesssim
+\Delta t_N^2N^{-1/4}.
+\end{aligned}
+\]
+Here and below, we take $N$ sufficiently large so that
+$\Delta t_N\leq1$. Thus,
+\[
+\begin{aligned}
+&\|\psi(W;\theta,\hat\eta_k(\cdot;\theta))
+-\psi_0(W;\theta)\|_{P_N,2}\\
+&\qquad\lesssim
+\Delta t_N^{3/2}N^{-1/4}.
+\end{aligned}
+\]
+
+Next, the assumed derivative bounds give
+\[
+\begin{aligned}
+\|D_\theta r_0(W;\theta)\|_2
+&\lesssim\Delta t_N,\\
+\|A_0(W;\theta)\|_2
++
+\|D_\theta A_0(W;\theta)\|_2
+&\lesssim\Delta t_N,\\
+\|r_0(W;\theta)\|_{P_N,2}
+&\lesssim\Delta t_N^{1/2}.
+\end{aligned}
+\]
+Differentiating $\psi_0=r_0A_0$ and applying the
+mean value formula yields
+\[
+\|\psi_0(W;\theta)-\psi_0(W;\theta_0)\|_{P_N,2}
+\lesssim
+\Delta t_N^{3/2}\|\theta-\theta_0\|_2.
+\]
+Combining the preceding bounds, we obtain
+\[
+\begin{aligned}
+&\|\psi(W;\theta,\hat\eta_k(\cdot;\theta))
+-\psi_0(W;\theta_0)\|_{P_N,2}\\
+&\qquad\lesssim
+\Delta t_N^{3/2}
+\left(\|\theta-\theta_0\|_2+N^{-1/4}\right).
+\end{aligned}
+\]
+
+We now apply the maximal inequality to the local function
+class
+\[
+\begin{aligned}
+\mathcal G_{k,N}(r)
+=
+\big\{&
+\psi_j(W;\theta,\hat\eta_k(\cdot;\theta))
+-\psi_{0,j}(W;\theta_0):
+\\
+&\theta\in\Theta_{k,N}^{\mathrm{good}},
+\quad \|\theta-\theta_0\|_2\leq r,
+\\
+&j=1,\ldots,d_\theta
+\big\}.
+\end{aligned}
+\]
+An envelope for this class is
+\[
+\widetilde F_{k,N}(W)
+=
+F_{1,k,N}(W)
++
+\max_{1\leq j\leq d_\theta}
+|\psi_{0,j}(W;\theta_0)|.
+\]
+By the envelope bound for $F_{1,k,N}$ and the same
+moment estimates applied to $\psi_0$,
+\[
+\|\widetilde F_{k,N}\|_{P_N,64}
+\lesssim\Delta t_N^{3/2},
+\qquad
+\|\widetilde F_{k,N}\|_{P_N,2}
+\lesssim\Delta t_N^{3/2}.
+\]
+The assumed uniform entropy bound is inherited by
+$\mathcal G_{k,N}(r)$: for each coordinate, translation
+preserves covering numbers, restriction to a subset
+cannot increase them, and the finite union over the
+$d_\theta$ coordinates changes the entropy bound only
+by a constant. Furthermore,
+$\widetilde F_{k,N}\geq F_{1,k,N}$, so enlarging the
+envelope does not invalidate the normalized entropy
+bound.
+
+We next choose the variance parameter in the maximal
+inequality. Set
+\[
+V_{k,N}
+=
+\|\widetilde F_{k,N}\|_{P_N,2}.
+\]
+If $V_{k,N}=0$, then every function in
+$\mathcal G_{k,N}(r)$ vanishes $P_N$-almost surely,
+and the desired empirical-process bound is immediate.
+Suppose henceforth that $V_{k,N}>0$.
+
+By the local $L^2(P_N)$ bound established above, there
+exists a constant $C_0>0$, independent of $N$, $r$,
+and the training data, such that
+\[
+\sup_{g\in\mathcal G_{k,N}(r)}
+\|g\|_{P_N,2}
+\leq
+C_0\Delta t_N^{3/2}(r+N^{-1/4}).
+\]
+Choose
+\[
+\boxed{
+\sigma_N
+=
+\min\left\{
+C_0\Delta t_N^{3/2}(r+N^{-1/4}),
+V_{k,N}
+\right\}.
+}
+\]
+Because $\widetilde F_{k,N}$ is an envelope, we have
+\[
+\boxed{
+\sup_{g\in\mathcal G_{k,N}(r)}
+\|g\|_{P_N,2}
+\leq \sigma_N
+\leq
+\|\widetilde F_{k,N}\|_{P_N,2}.
+}
+\]
+Thus $\sigma_N$ satisfies both variance-parameter
+requirements of the maximal inequality.
+
+Moreover, using
+$V_{k,N}\lesssim\Delta t_N^{3/2}$ and
+$r+N^{-1/4}\geq N^{-1/4}$, we obtain
+\[
+\begin{aligned}
+\frac{V_{k,N}}{\sigma_N}
+&=
+\max\left\{
+1,
+\frac{V_{k,N}}
+{C_0\Delta t_N^{3/2}(r+N^{-1/4})}
+\right\}\\
+&\lesssim
+\max\left\{
+1,\frac1{r+N^{-1/4}}
+\right\}\\
+&\lesssim N^{1/4}.
+\end{aligned}
+\]
+Consequently,
+\[
+\boxed{
+\log\left(\frac{aV_{k,N}}{\sigma_N}\right)
+\lesssim\log N.
+}
+\]
+This verifies the entropy-logarithm requirement without
+assuming any lower bound on $V_{k,N}$.
+
+We now control the empirical process under exponential
+beta-mixing. Relabel the observations in $I_k$ in temporal
+order as $W_1,\ldots,W_n$, and partition the indices into
+\[
+I_{r,N}
+=
+\{r+\ell b_N:
+\ell\in\mathbb Z_+,\,
+r+\ell b_N\leq n\},
+\qquad r=1,\ldots,b_N.
+\]
+Let $m_{r,N}=|I_{r,N}|$. Since $n/b_N\to\infty$,
+\[
+m_{r,N}\asymp\frac{n}{b_N},
+\qquad
+\sum_{r=1}^{b_N}m_{r,N}=n.
+\]
+
+By Berbee's coupling lemma, for each residue class
+we can construct independent copies
+$\{W_{r,\ell}^*\}_{\ell=0}^{m_{r,N}-1}$, each with
+marginal law $P_N$, such that
+\[
+\Pr\left(
+\exists\,r,\ell:
+W_{r,\ell}^*\neq W_{r+\ell b_N}
+\right)
+\leq
+C_{\mathrm{mix}}N
+\exp\left(
+-c_{\mathrm{mix}}(b_N-1)\Delta t_N
+\right).
+\]
+
+For each $r$, define
+\[
+\mathbb G_{r,N}^*[g]
+=
+\frac1{\sqrt{m_{r,N}}}
+\sum_{\ell=0}^{m_{r,N}-1}
+\left[
+g(W_{r,\ell}^*)-\mathbb E_{P_N}[g(W)]
+\right].
+\]
+Let
+\[
+M_{r,N}
+=
+\max_{0\leq\ell<m_{r,N}}
+\widetilde F_{k,N}(W_{r,\ell}^*).
+\]
+By the union bound and the $L^{64}(P_N)$ envelope
+bound,
+\[
+\begin{aligned}
+\|M_{r,N}\|_{P_N,64}
+&\leq
+m_{r,N}^{1/64}
+\|\widetilde F_{k,N}\|_{P_N,64}\\
+&\lesssim
+m_{r,N}^{1/64}\Delta t_N^{3/2}.
+\end{aligned}
+\]
+The same upper bound holds for
+$\|M_{r,N}\|_{P_N,2}$.
+
+Apply Lemma \ref{lemma:maximal-inequality} with
+$q=64$, $\sigma=\sigma_N$, and $\alpha=1$.
+The expectation bound in that lemma, together with
+the variance-parameter and entropy-logarithm bounds
+established above, gives
+\[
+\begin{aligned}
+\mathbb E_{P_N}
+\left[
+\|\mathbb G_{r,N}^*\|_{\mathcal G_{k,N}(r)}
+\right]
+\lesssim
+\sigma_N\sqrt{\log N}
++
+\Delta t_N^{3/2}
+m_{r,N}^{-31/64}\log N.
+\end{aligned}
+\]
+The deviation bound in the same lemma implies that,
+with probability at least $1-u_N^{-32}$,
+\[
+\begin{aligned}
+\|\mathbb G_{r,N}^*\|_{\mathcal G_{k,N}(r)}
+\lesssim{}&
+\sigma_N\sqrt{\log N}
++
+\Delta t_N^{3/2}m_{r,N}^{-31/64}\log N\\
+&+
+\left(
+\sigma_N+
+\Delta t_N^{3/2}m_{r,N}^{-31/64}
+\right)\sqrt{u_N}\\
+&+
+\Delta t_N^{3/2}m_{r,N}^{-31/64}u_N.
+\end{aligned}
+\]
+Since $\log N=o(u_N)$ and
+\[
+\sigma_N
+\leq
+C_0\Delta t_N^{3/2}(r+N^{-1/4}),
+\]
+we conclude that
+\[
+\begin{aligned}
+\|\mathbb G_{r,N}^*\|_{\mathcal G_{k,N}(r)}
+\lesssim
+\Delta t_N^{3/2}
+\left[
+(r+N^{-1/4})\sqrt{u_N}
++
+m_{r,N}^{-31/64}u_N
+\right]
+\end{aligned}
+\]
+with probability at least $1-u_N^{-32}$.
+
+A union bound over the $b_N$ residue classes gives
+failure probability at most $b_Nu_N^{-32}$.
+
+Define the empirical process based on all coupled
+observations by
+\[
+\mathbb G_{n,k}^*[g]
+=
+\frac1{\sqrt n}
+\sum_{r=1}^{b_N}
+\sum_{\ell=0}^{m_{r,N}-1}
+\left[
+g(W_{r,\ell}^*)-\mathbb E_{P_N}[g(W)]
+\right].
+\]
+Then
+\[
+\mathbb G_{n,k}^*[g]
+=
+\frac1{\sqrt n}
+\sum_{r=1}^{b_N}
+\sqrt{m_{r,N}}\,
+\mathbb G_{r,N}^*[g].
+\]
+Using the triangle inequality and
+$\sum_r m_{r,N}=n$, we obtain
+\[
+\begin{aligned}
+\|\mathbb G_{n,k}^*\|_{\mathcal G_{k,N}(r)}
+&\lesssim
+\frac{\Delta t_N^{3/2}}{\sqrt n}
+\left[
+(r+N^{-1/4})\sqrt{u_N}
+\sum_{r=1}^{b_N}\sqrt{m_{r,N}}
+\right.\\
+&\qquad\left.
++
+u_N\sum_{r=1}^{b_N}m_{r,N}^{1/2-31/64}
+\right]\\
+&\lesssim
+\Delta t_N^{3/2}
+\left[
+\sqrt{b_Nu_N}(r+N^{-1/4})
++
+\sqrt{b_N}
+\left(\frac n{b_N}\right)^{-31/64}u_N
+\right].
+\end{aligned}
+\]
+Here we used
+\[
+\sum_{r=1}^{b_N}\sqrt{m_{r,N}}
+\leq\sqrt{b_Nn},
+\]
+and
+\[
+\sum_{r=1}^{b_N}m_{r,N}^{1/64}
+\lesssim
+b_N\left(\frac n{b_N}\right)^{1/64}.
+\]
+
+Whenever all coupled observations agree with the
+original observations, the corresponding empirical
+processes agree simultaneously for every
+$g\in\mathcal G_{k,N}(r)$. Therefore,
+\[
+\begin{aligned}
+\|\mathbb G_{n,k}\|_{\mathcal G_{k,N}(r)}
+\lesssim
+\Delta t_N^{3/2}
+\left[
+\sqrt{b_Nu_N}(r+N^{-1/4})
++
+\sqrt{b_N}
+\left(\frac n{b_N}\right)^{-31/64}u_N
+\right]
+\end{aligned}
+\]
+with conditional probability at least $1-Q_N$.
+
+Finally, the definition of $\mathcal G_{k,N}(r)$,
+the fixed dimension $d_\theta$, and $n=N/K$ imply
+\[
+\begin{aligned}
+&\sup_{\substack{
+\theta\in\Theta_{k,N}^{\mathrm{good}}\\
+\|\theta-\theta_0\|_2\leq r
+}}
+\left\|
+\frac1{\sqrt n}\mathbb G_{n,k}
+\left[
+\psi(W;\theta,\hat\eta_k(\cdot;\theta))
+-\psi_0(W;\theta_0)
+\right]
+\right\|_2\\
+&\quad\lesssim
+\frac{\Delta t_N^{3/2}}{\sqrt N}
+\left[
+\sqrt{b_Nu_N}(r+N^{-1/4})
++
+\sqrt{b_N}
+\left(\frac N{b_N}\right)^{-31/64}u_N
+\right].
+\end{aligned}
+\]
+This proves the lemma.
+\end{proof}
+
+
+\begin{lemma}[Terminal parameter error bound]
+\label{lemma:bound of e_T}
+Suppose Assumption \ref{assimption:general assumption}
+and the convergence result for the score function hold.
+Then
+\[
+\boxed{
+\|\hat\theta_T-\theta_0\|_2
+=
+O_P(N^{-1/2}\Delta t_N^{-1/2}).
+}
+\]
+\end{lemma}
+
+\begin{proof}
+Write
+\[
+e_T=\hat\theta_T-\theta_0,
+\qquad
+\theta_s=\theta_0+se_T,\quad 0\leq s\leq1,
+\]
+and define
+\[
+\widetilde J_T
+=
+\int_0^1J(\theta_s)\,ds.
+\]
+The mean value formula gives
+\[
+\mathbb E_{P_N}[\psi_0(W;\hat\theta_T)]
+=
+\widetilde J_Te_T
++
+\mathbb E_{P_N}[\psi_0(W;\theta_0)].
+\]
+The score decomposition therefore yields the exact identity
+\[
+\begin{aligned}
+\widetilde J_Te_T
+={}&
+\hat\Psi_T
+-\frac1K\sum_{k=1}^K
+\left(R_{k,T}^{(1)}+R_{k,T}^{(2)}\right)\\
+&-\mathbb E_{P_N}[\psi_0(W;\theta_0)].
+\end{aligned}
+\]
+
+We first show that $\widetilde J_T$ is invertible.
+By the Jacobian decomposition,
+\[
+J(\theta)=M(\theta)+\mathcal R_J(\theta).
+\]
+Let
+\[
+\overline M_T=\int_0^1M(\theta_s)\,ds,
+\qquad
+\overline{\mathcal R}_{J,T}
+=\int_0^1\mathcal R_J(\theta_s)\,ds.
+\]
+Thus
+\[
+\widetilde J_T
+=
+\overline M_T+\overline{\mathcal R}_{J,T}.
+\]
+By Assumption \ref{assimption:general assumption},
+\[
+\lambda_{\min}(\overline M_T)\geq c_0\Delta t_N^2.
+\]
+By Lemma \ref{lemma:bound of R J},
+\[
+\|\overline{\mathcal R}_{J,T}\|_2
+\lesssim
+\Delta t_N^{5/2}+\Delta t_N^2\|e_T\|_2.
+\]
+The convergence result for the score function ensures
+that the iteration path, including $\hat\theta_T$, lies
+in $B(\theta_0,\rho)$ with probability tending to one.
+Choose the fixed radius $\rho$ in Theorem
+\ref{theorem:bound of operator} sufficiently small that
+the constant multiplying $\Delta t_N^2\rho$ is at most
+$c_0\Delta t_N^2/4$. This can be imposed when the radius is
+fixed in that theorem. Since $\Delta t_N\to0$, for sufficiently
+large $N$,
+\[
+\|\overline{\mathcal R}_{J,T}\|_2
+\leq \frac{c_0}{2}\Delta t_N^2.
+\]
+Consequently, the smallest singular value of
+$\widetilde J_T$ is at least $c_0\Delta t_N^2/2$, and hence
+\[
+\boxed{
+\|\widetilde J_T^{-1}\|_2\lesssim \Delta t_N^{-2}.
+}
+\]
+
+Next, by \eqref{eq:fundmental substitution for Delta Y}
+and the definition of $G_0$,
+\[
+\mathbb E_{P_N}
+[A_0(W;\theta_0)\mid Z_{\mathrm{obs}}]=0.
+\]
+The Brownian increment property and the independence of
+$B$ from the entire process $Z$ give
+\[
+\mathbb E_{P_N}[\Delta B A_0(W;\theta_0)]=0.
+\]
+It follows that
+\[
+\mathbb E_{P_N}[\psi_0(W;\theta_0)]
+=
+\mathbb E_{P_N}[R A_0(W;\theta_0)].
+\]
+The third-order bias condition in Assumption
+\ref{assimption:general assumption} implies
+\[
+\boxed{
+\|\mathbb E_{P_N}[\psi_0(W;\theta_0)]\|_2
+\lesssim \Delta t_N^3.
+}
+\]
+
+We now decompose $R_{k,T}^{(1)}$. By its definition,
+\[
+\begin{aligned}
+R_{k,T}^{(1)}
+={}&
+\frac1{\sqrt n}
+\mathbb G_{n,k}[\psi_0(W;\theta_0)]\\
+&+
+\frac1{\sqrt n}
+\mathbb G_{n,k}\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right].
+\end{aligned}
+\]
+Since $N=Kn$,
+\[
+\begin{aligned}
+\frac1K\sum_{k=1}^K R_{k,T}^{(1)}
+={}&
+\frac1{\sqrt N}\mathbb G_N[\psi_0(W;\theta_0)]\\
+&+
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right].
+\end{aligned}
+\]
+By Lemma \ref{lemma:empirical fluctuation at theta0},
+\[
+\left\|
+\frac1{\sqrt N}\mathbb G_N[\psi_0(W;\theta_0)]
+\right\|_2
+=
+O_P(N^{-1/2}\Delta t_N^{3/2}).
+\]
+
+To control the second term, apply Lemma
+\ref{lemma:local empirical process around theta0}
+over the deterministic peeling radii
+\[
+r_j=\rho 2^{-j},
+\qquad
+j=0,\ldots,
+\left\lceil\frac14\log_2N\right\rceil.
+\]
+Since $K$ is fixed and $Q_N=O((\log N)^{-2})$,
+the union bound over all folds and $O(\log N)$ radii
+has failure probability $o(1)$. The good-parameter event
+at $t=T$ and the iteration-path bound also hold with
+probability tending to one.
+
+On the resulting event, a peeling radius can be chosen
+such that
+\[
+\|e_T\|_2\leq r_j
+\lesssim \|e_T\|_2+N^{-1/4}.
+\]
+It follows that
+\[
+\begin{aligned}
+&\left\|
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right]
+\right\|_2\\
+&\quad=
+O_P\left(
+\frac{\Delta t_N^{3/2}}{\sqrt N}
+\left[
+\sqrt{b_Nu_N}
+(\|e_T\|_2+N^{-1/4})
++
+\sqrt{b_N}
+\left(\frac N{b_N}\right)^{-31/64}u_N
+\right]\right).
+\end{aligned}
+\]
+Furthermore, Lemma \ref{lemma:bound of R k,t 2} gives
+\[
+\max_{1\leq k\leq K}
+\|R_{k,T}^{(2)}\|_2
+\lesssim N^{-1/2}\Delta t_N^2.
+\]
+
+Combining these bounds with
+\[
+\|\hat\Psi_T\|_2
+=
+o_P(N^{-1/2}\Delta t_N^{3/2})
+\]
+and $\|\widetilde J_T^{-1}\|_2\lesssim \Delta t_N^{-2}$,
+we obtain
+\[
+\begin{aligned}
+\|e_T\|_2
+\lesssim{}&
+O_P(N^{-1/2}\Delta t_N^{-1/2})\\
+&+
+N^{-1/2}\Delta t_N^{-65/64}
+(\log N)^{35/64}
+(\|e_T\|_2+N^{-1/4})\\
+&+
+N^{-63/64}\Delta t_N^{-97/64}
+(\log N)^{69/64}\\
+&+
+O_P(N^{-1/2})+O(\Delta t_N).
+\end{aligned}
+\]
+Here we used
+\[
+\sqrt{b_Nu_N}
+\asymp
+\Delta t_N^{-33/64}(\log N)^{35/64},
+\]
+and
+\[
+\sqrt{b_N}
+\left(\frac N{b_N}\right)^{-31/64}u_N
+\asymp
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}.
+\]
+
+By $N^{-3/8}=o(\Delta t_N)$,
+\[
+\begin{aligned}
+N^{-1/2}\Delta t_N^{-65/64}(\log N)^{35/64}
+&=
+o\left(
+N^{-61/512}(\log N)^{35/64}
+\right)\\
+&=o(1).
+\end{aligned}
+\]
+Thus the term involving $\|e_T\|_2$ can be absorbed
+into the left-hand side for sufficiently large $N$.
+
+For the remaining terms, we have
+\[
+\begin{aligned}
+&\frac{
+N^{-1/2}\Delta t_N^{-65/64}
+(\log N)^{35/64}N^{-1/4}
+}{
+N^{-1/2}\Delta t_N^{-1/2}
+}\\
+&\quad=
+N^{-1/4}\Delta t_N^{-33/64}(\log N)^{35/64}
+=o(1),
+\end{aligned}
+\]
+and
+\[
+\begin{aligned}
+&\frac{
+N^{-63/64}\Delta t_N^{-97/64}(\log N)^{69/64}
+}{
+N^{-1/2}\Delta t_N^{-1/2}
+}\\
+&\quad=
+N^{-31/64}\Delta t_N^{-65/64}(\log N)^{69/64}
+=o(1).
+\end{aligned}
+\]
+Moreover,
+\[
+\frac{N^{-1/2}}{N^{-1/2}\Delta t_N^{-1/2}}
+=\Delta t_N^{1/2}\longrightarrow0,
+\]
+and, since $\Delta t_N=o(N^{-1/3})$,
+\[
+\frac{\Delta t_N}{N^{-1/2}\Delta t_N^{-1/2}}
+=
+\sqrt{N\Delta t_N^3}\longrightarrow0.
+\]
+All terms other than the leading stochastic term are
+therefore negligible at the target scale. We conclude that
+\[
+\boxed{
+\|\hat\theta_T-\theta_0\|_2
+=
+O_P(N^{-1/2}\Delta t_N^{-1/2}).
+}
+\]
+This completes the proof.
+\end{proof}
+
+
+
+\section{Proof of Theorem \ref{theorem:theta-asymptotic-normality}}
+\label{appendix:proof of theta asymptotic normality}
+
+\begin{proof}
+Write
+\[
+e_N=\hat\theta_T-\theta_0,\qquad
+S_N=\sigma_N^{-1}J_N^{-1}.
+\]
+By the preceding results,
+\[
+\|S_N\|_2\lesssim \Delta t_N^{-3/2},
+\qquad
+\|e_N\|_2=O_P(N^{-1/2}\Delta t_N^{-1/2}),
+\]
+and
+\[
+\|\hat\Psi_T\|_2
+=o_P(N^{-1/2}\Delta t_N^{3/2}).
+\]
+
+\paragraph{Step 1: Exact linearization.}
+
+Let
+\[
+\theta_r=\theta_0+re_N,\qquad 0\leq r\leq1.
+\]
+Taylor's formula applied to
+\[
+\mu_N(\theta)
+=
+\mathbb E_{P_N}[\psi_0(W;\theta)]
+\]
+gives
+\[
+\mu_N(\hat\theta_T)-\mu_N(\theta_0)
+=
+J_Ne_N+\mathcal R_{\theta,N},
+\]
+where
+\[
+\mathcal R_{\theta,N}
+=
+\int_0^1(1-r)
+\frac{d^2}{dr^2}\mu_N(\theta_r)\,dr.
+\]
+By the Jacobian Lipschitz bound,
+\begin{equation}
+\label{eq:theta-proof-taylor-remainder}
+\|\mathcal R_{\theta,N}\|_2
+\lesssim \Delta t_N^2\|e_N\|_2^2.
+\end{equation}
+
+For each fold $k$, write
+\[
+\hat\eta_{k,T}
+=
+\hat\eta_k(\cdot;\hat\theta_T),
+\]
+and define
+\[
+\begin{aligned}
+\mathcal B_{ML,N}
+=
+\frac1K\sum_{k=1}^K
+\mathbb E_{P_N}\big[
+&\psi(W;\hat\theta_T,\hat\eta_{k,T})\\
+&-\psi_0(W;\hat\theta_T)
+\big].
+\end{aligned}
+\]
+The exact nuisance orthogonality identity gives
+\[
+\begin{aligned}
+&\mathbb E_{P_N}\left[
+\psi(W;\theta,\eta)-\psi_0(W;\theta)
+\right]\\
+&\qquad=
+-\mathbb E_{P_N}\left[
+(\varepsilon-\varepsilon_0)(G-G_0)
+\right].
+\end{aligned}
+\]
+On the good-parameter event, the nuisance estimation
+condition and Cauchy--Schwarz therefore imply
+\begin{equation}
+\label{eq:theta-proof-nuisance-bias}
+\|\mathcal B_{ML,N}\|_2
+=
+O_P(\Delta t_N^2N^{-1/2}).
+\end{equation}
+The good-parameter event has probability tending to one,
+so this stochastic order holds unconditionally.
+
+For $i\in I_k$, the cross-fitted score is
+\[
+\psi(W_i;\hat\theta_T,\hat\eta_{k,T}).
+\]
+By the definitions of $R_{k,T}^{(1)}$ and
+$R_{k,T}^{(2)}$,
+\[
+\begin{aligned}
+\hat\Psi_T
+={}&
+\mu_N(\hat\theta_T)
++\mathcal B_{ML,N}\\
+&+
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+\right].
+\end{aligned}
+\]
+Because $\psi_0(W;\theta_0)$ is the same fixed function
+for every fold and $N=Kn$,
+\[
+\begin{aligned}
+&\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+\right]\\
+&\quad=
+\frac1{\sqrt N}
+\mathbb G_N[\psi_0(W;\theta_0)]\\
+&\qquad+
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right].
+\end{aligned}
+\]
+Also,
+\[
+\mathbb E_N[\psi_0(W;\theta_0)]
+=
+\mu_N(\theta_0)
++
+\frac1{\sqrt N}
+\mathbb G_N[\psi_0(W;\theta_0)].
+\]
+Combining these identities with the Taylor expansion
+yields the exact equation
+\begin{equation}
+\label{eq:theta-proof-exact-linearization}
+\begin{aligned}
+J_Ne_N
+={}&
+-\mathbb E_N[\psi_0(W;\theta_0)]
++\hat\Psi_T\\
+&-
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right]\\
+&-\mathcal B_{ML,N}
+-\mathcal R_{\theta,N}.
+\end{aligned}
+\end{equation}
+
+\paragraph{Step 2: Control of the empirical-process remainder.}
+
+By Lemma \ref{lemma:theta-empirical-remainder},
+\[
+\begin{aligned}
+&\left\|
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right]
+\right\|_2\\
+&\qquad=o_P(N^{-1/2}\Delta t_N^{3/2}).
+\end{aligned}
+\]
+Consequently,
+\[
+\begin{aligned}
+&\sqrt N\,\|S_N\|_2
+\left\|
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right]
+\right\|_2\\
+&\qquad=o_P(1).
+\end{aligned}
+\]
+
+\paragraph{Step 3: Negligibility of the remainders after standardization.}
+
+Multiplying \eqref{eq:theta-proof-exact-linearization}
+by $\sqrt N\,S_N$ gives
+\[
+\begin{aligned}
+\sqrt N\,\sigma_N^{-1}e_N
+={}&-\sqrt N\,S_N
+\mathbb E_N[\psi_0(W;\theta_0)]\\
+&+\sqrt N\,S_N\hat\Psi_T\\
+&-\frac{\sqrt N}{K}
+\sum_{k=1}^K
+\frac1{\sqrt n}S_N
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right]\\
+&-\sqrt N\,S_N\mathcal B_{ML,N}
+-\sqrt N\,S_N\mathcal R_{\theta,N}.
+\end{aligned}
+\]
+
+The score remainder satisfies
+\[
+\begin{aligned}
+\sqrt N\,\|S_N\|_2\|\hat\Psi_T\|_2
+&\lesssim
+\sqrt N \Delta t_N^{-3/2}
+o_P(N^{-1/2}\Delta t_N^{3/2})\\
+&=o_P(1).
+\end{aligned}
+\]
+The empirical-process remainder is $o_P(1)$ by Step 2.
+
+For the nuisance bias, \eqref{eq:theta-proof-nuisance-bias}
+gives
+\[
+\begin{aligned}
+\sqrt N\,\|S_N\|_2\|\mathcal B_{ML,N}\|_2
+&\lesssim_P
+\sqrt N \Delta t_N^{-3/2}\Delta t_N^2N^{-1/2}\\
+&=O_P(\Delta t_N^{1/2})\\
+&=o_P(1).
+\end{aligned}
+\]
+
+For the Taylor remainder, use
+\eqref{eq:theta-proof-taylor-remainder} and
+$\|e_N\|_2=O_P(N^{-1/2}\Delta t_N^{-1/2})$:
+\[
+\begin{aligned}
+\sqrt N\,\|S_N\|_2\|\mathcal R_{\theta,N}\|_2
+&\lesssim_P
+\sqrt N \Delta t_N^{-3/2}\Delta t_N^2\|e_N\|_2^2\\
+&=O_P((N\Delta t_N)^{-1/2})\\
+&=o_P(1),
+\end{aligned}
+\]
+because $N^{-3/8}=o(\Delta t_N)$ implies $N\Delta t_N\to\infty$.
+
+Therefore,
+\[
+\begin{aligned}
+\sqrt N\,\sigma_N^{-1}e_N
+&=
+-\sqrt N\,S_N\mathbb E_N[\psi_0(W;\theta_0)]
++o_P(1)\\
+&=
+-\frac1{\sqrt N}\sum_{i=1}^N
+S_N\psi_0(W_i;\theta_0)+o_P(1).
+\end{aligned}
+\]
+This proves the asymptotic linear representation
+\eqref{eq:theta-asymptotic-linear}.
+
+\paragraph{Step 4: Asymptotic normality.}
+
+Lemma \ref{lemma:theta-martingale-clt} gives
+\[
+\frac1{\sqrt N}\sum_{i=1}^N
+S_N\psi_0(W_i;\theta_0)
+\xrightarrow{d}
+\mathcal N(0,I_{d_\theta}).
+\]
+The negative of a centered multivariate normal vector
+has the same distribution. Therefore, by Slutsky's theorem,
+\[
+\sqrt N\,\sigma_N^{-1}(\hat\theta_T-\theta_0)
+\xrightarrow{d}
+\mathcal N(0,I_{d_\theta}).
+\]
+This completes the proof.
+\end{proof}
+
+
+\section{Lemma for Theta convergence}
+
+
+\begin{lemma}[Score moments and normalization]
+\label{lemma:theta-score-moments}
+Suppose Assumption \ref{assump:Strict Stationarity} and
+Assumption \ref{assimption:general assumption} hold.
+Write
+\[
+A_i=A_0(W_i;\theta_0),\qquad
+\psi_i=\psi_0(W_i;\theta_0),
+\]
+and define
+\[
+M_N=M(\theta_0),\qquad
+J_N=J(\theta_0),\qquad
+\Omega_N=
+\mathbb E_{P_N}[\psi_0(W;\theta_0)
+\psi_0(W;\theta_0)^T].
+\]
+Then
+\begin{equation}
+\label{eq:theta-score-mean-bound}
+\left\|
+\mathbb E_{P_N}[\psi_0(W;\theta_0)]
+\right\|_2
+\lesssim \Delta t_N^3.
+\end{equation}
+Moreover,
+\begin{equation}
+\label{eq:theta-score-second-moment}
+\left\|\Omega_N-\Delta t_NM_N\right\|_2
+\lesssim \Delta t_N^{15/4}.
+\end{equation}
+Consequently, for all sufficiently large $N$,
+$J_N$ and $\Omega_N$ are nonsingular, and
+\[
+\|J_N^{-1}\|_2\asymp \Delta t_N^{-2}.
+\]
+If
+\[
+\sigma_N^2
+=
+J_N^{-1}\Omega_NJ_N^{-T},
+\]
+where $\sigma_N$ is the symmetric positive-definite
+square root of $\sigma_N^2$, then
+\[
+\lambda_{\min}(\sigma_N^2)
+\asymp
+\lambda_{\max}(\sigma_N^2)
+\asymp \Delta t_N^{-1},
+\]
+and
+\begin{equation}
+\label{eq:theta-normalizer-bound}
+\|\sigma_N^{-1}J_N^{-1}\|_2
+\lesssim \Delta t_N^{-3/2}.
+\end{equation}
+Finally,
+\begin{equation}
+\label{eq:theta-empirical-mean-rate}
+\left\|\mathbb E_N[\psi_0(W;\theta_0)]\right\|_2
+=
+O_P\left(N^{-1/2}\Delta t_N^{3/2}+\Delta t_N^3\right).
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Let $R_i$ be the numerical integration error on the
+$i$-th observation interval, and define
+\[
+\zeta_i
+=
+R_i-\mathbb E_{P_N}
+[R_i\mid Z_{\mathrm{obs},i}].
+\]
+By the integrated SDE and the definition of
+$\varepsilon_0$,
+\[
+\psi_i=(\Delta B_i+\zeta_i)A_i.
+\]
+
+The previously established Lemma \ref{lemma:bound of R}
+gives
+\[
+\|R_i\|_\infty\lesssim \Delta t_N,
+\qquad
+\mathbb E_{P_N}|R_i|\lesssim \Delta t_N^{3/2}.
+\]
+The contraction property of conditional expectation
+therefore yields
+\[
+\|\zeta_i\|_\infty\lesssim \Delta t_N,
+\qquad
+\mathbb E_{P_N}|\zeta_i|\lesssim \Delta t_N^{3/2}.
+\]
+Consequently,
+\[
+\begin{aligned}
+\mathbb E_{P_N}[\zeta_i^2]
+&\leq
+\|\zeta_i\|_\infty
+\mathbb E_{P_N}|\zeta_i|\\
+&\lesssim \Delta t_N^{5/2}.
+\end{aligned}
+\]
+
+By the left-endpoint Euler rule and the boundedness
+assumptions,
+\[
+\|A_i\|_\infty\lesssim \Delta t_N.
+\]
+Set
+\[
+U_i=\Delta B_i A_i,
+\qquad
+V_i=\zeta_i A_i.
+\]
+Then
+\[
+\psi_i=U_i+V_i,
+\]
+and
+\[
+\|V_i\|_\infty\lesssim \Delta t_N^2,
+\qquad
+\mathbb E_{P_N}\|V_i\|_2^2
+\lesssim \Delta t_N^{9/2}.
+\]
+In particular,
+\[
+\|U_i\|_{P_N,2}\lesssim \Delta t_N^{3/2},
+\qquad
+\|V_i\|_{P_N,2}\lesssim \Delta t_N^{9/4}.
+\]
+
+By the definition of $G_0$,
+\[
+\mathbb E_{P_N}[A_i\mid Z_{\mathrm{obs},i}]=0.
+\]
+Thus
+\[
+\begin{aligned}
+\mathbb E_{P_N}[V_i]
+&=
+\mathbb E_{P_N}[\zeta_iA_i]\\
+&=
+\mathbb E_{P_N}[R_iA_i].
+\end{aligned}
+\]
+The third-order bias condition in
+Assumption \ref{assimption:general assumption} implies
+\[
+\|\mathbb E_{P_N}[V_i]\|_2\lesssim \Delta t_N^3.
+\]
+Since the Brownian increment has conditional mean zero
+given the left-endpoint information, and is independent
+of the exogenous process as specified in Section~\ref{sec:model},
+\[
+\mathbb E_{P_N}[U_i]=0.
+\]
+Therefore,
+\[
+\mathbb E_{P_N}[\psi_i]
+=
+\mathbb E_{P_N}[V_i],
+\]
+which proves \eqref{eq:theta-score-mean-bound}.
+
+For the second moment, the Brownian increment property
+gives
+\[
+\mathbb E_{P_N}[U_iU_i^T]
+=
+\Delta t_N\mathbb E_{P_N}[A_iA_i^T]
+=
+\Delta t_NM_N.
+\]
+Using $\psi_i=U_i+V_i$,
+\[
+\begin{aligned}
+\Omega_N-\Delta t_NM_N
+={}&
+\mathbb E_{P_N}[U_iV_i^T]
++\mathbb E_{P_N}[V_iU_i^T]\\
+&+\mathbb E_{P_N}[V_iV_i^T].
+\end{aligned}
+\]
+By Cauchy--Schwarz,
+\[
+\begin{aligned}
+\left\|
+\mathbb E_{P_N}[U_iV_i^T]
+\right\|_2
+&\leq
+\|U_i\|_{P_N,2}\|V_i\|_{P_N,2}\\
+&\lesssim \Delta t_N^{3/2}\Delta t_N^{9/4}\\
+&=\Delta t_N^{15/4}.
+\end{aligned}
+\]
+The same bound applies to the transpose term, while
+\[
+\left\|\mathbb E_{P_N}[V_iV_i^T]\right\|_2
+\leq
+\mathbb E_{P_N}\|V_i\|_2^2
+\lesssim \Delta t_N^{9/2}.
+\]
+Since $\Delta t_N\to0$, this proves
+\eqref{eq:theta-score-second-moment}.
+
+By Assumption \ref{assimption:general assumption},
+the eigenvalues of $M_N$ are bounded below by
+$c_0\Delta t_N^2$. The upper bound
+$\|M_N\|_2\lesssim \Delta t_N^2$ follows from
+$\|A_i\|_\infty\lesssim \Delta t_N$. Hence
+\[
+\lambda_{\min}(M_N)\asymp
+\lambda_{\max}(M_N)\asymp \Delta t_N^2.
+\]
+Lemma \ref{lemma:bound of R J} gives
+\[
+\|J_N-M_N\|_2\lesssim \Delta t_N^{5/2}.
+\]
+Therefore the singular values of $J_N$ are of order
+$\Delta t_N^2$, and
+\[
+\|J_N^{-1}\|_2\asymp \Delta t_N^{-2}.
+\]
+
+By \eqref{eq:theta-score-second-moment},
+\[
+\|\Omega_N-\Delta t_NM_N\|_2
+=o(\Delta t_N^3).
+\]
+Consequently,
+\[
+\lambda_{\min}(\Omega_N)\asymp
+\lambda_{\max}(\Omega_N)\asymp \Delta t_N^3.
+\]
+It follows that
+\[
+\lambda_{\min}(\sigma_N^2)\asymp
+\lambda_{\max}(\sigma_N^2)\asymp \Delta t_N^{-1},
+\]
+and therefore
+\[
+\|\sigma_N^{-1}J_N^{-1}\|_2
+\lesssim \Delta t_N^{-3/2}.
+\]
+
+Finally, Lemma \ref{lemma:empirical fluctuation at theta0}
+and \eqref{eq:theta-score-mean-bound} imply
+\[
+\begin{aligned}
+\left\|\mathbb E_N[\psi_i]\right\|_2
+&\leq
+\left\|\mathbb E_N[\psi_i]
+-\mathbb E_{P_N}[\psi_i]\right\|_2
++\left\|\mathbb E_{P_N}[\psi_i]\right\|_2\\
+&=
+O_P(N^{-1/2}\Delta t_N^{3/2}+\Delta t_N^3).
+\end{aligned}
+\]
+This proves \eqref{eq:theta-empirical-mean-rate}.
+\end{proof}
+
+
+\begin{lemma}[Martingale central limit theorem for the score]
+\label{lemma:theta-martingale-clt}
+Under the assumptions of Lemma
+\ref{lemma:theta-score-moments},
+\[
+\boxed{
+\frac1{\sqrt N}\sum_{i=1}^N
+\sigma_N^{-1}J_N^{-1}\psi_0(W_i;\theta_0)
+\xrightarrow{d}
+\mathcal N(0,I_{d_\theta}).
+}
+\]
+\end{lemma}
+
+\begin{proof}
+Write
+\[
+S_N=\sigma_N^{-1}J_N^{-1},
+\]
+For each observation interval, let
+\[
+\zeta_i
+=
+R_i-\mathbb E_{P_N}[R_i\mid Z_{\mathrm{obs},i}],
+\qquad
+A_i=A_0(W_i;\theta_0),
+\]
+and decompose
+\[
+\psi_0(W_i;\theta_0)=U_i+V_i,
+\qquad
+U_i=\Delta B_iA_i,
+\qquad
+V_i=\zeta_iA_i.
+\]
+By Lemma \ref{lemma:theta-score-moments},
+\[
+\|S_N\|_2\lesssim \Delta t_N^{-3/2}.
+\]
+
+
+\paragraph{Step 1: Conditional variance convergence.}
+
+For trajectory $k$, let
+\[
+s_{k,1}<\cdots<s_{k,n+1}
+\]
+be the observation-grid endpoints, with
+\[
+s_{k,j+1}-s_{k,j}=\Delta t_N,
+\qquad j=1,\ldots,n.
+\]
+Define the enlarged filtration
+\[
+\mathcal F_t^{(k),+}
+:=
+\mathcal F_t^{(k)}
+\vee
+\sigma(D_u^{(k)},Z_u^{(k)}:u\geq0),
+\]
+and let
+\[
+\mathcal F_\infty^{(k),+}
+:=
+\sigma\left(
+\bigcup_{t\geq0}\mathcal F_t^{(k),+}
+\right).
+\]
+For $j=1,\ldots,n+1$, define
+\[
+\mathcal H_{k,j}
+:=
+\left(
+\bigvee_{\ell<k}\mathcal F_\infty^{(\ell),+}
+\right)
+\vee
+\mathcal F_{s_{k,j}}^{(k),+}.
+\]
+Here $\mathcal H_{k,n+1}$ is the terminal
+sigma-field for trajectory $k$; it is not the
+pre-increment sigma-field of an additional observation
+interval.
+
+The observation intervals are indexed by
+$(k,j)$ with $j=1,\ldots,n$. For these intervals,
+define
+\[
+\Delta B_{k,j}
+:=
+B_{s_{k,j+1}}^{(k)}
+-
+B_{s_{k,j}}^{(k)},
+\qquad
+A_{k,j}:=A_0(W_{k,j};\theta_0).
+\]
+
+For the interval $(k,j)$, write
+\[
+\Delta B_{k,j}
+:=B_{s_{k,j+1}}^{(k)}-B_{s_{k,j}}^{(k)},
+\qquad
+A_{k,j}:=A_0(W_{k,j};\theta_0).
+\]
+Since $\mathcal I_2$ is the left-endpoint Euler rule,
+\[
+A_{k,j}
+=
+-\Delta t_N\nabla_\theta f(X_{s_{k,j}}^{(k)};\theta_0)
++G_0(Z_{\mathrm{obs},k,j};\theta_0).
+\]
+The first term is $\mathcal F_{s_{k,j}}^{(k)}$-measurable,
+and the second is measurable with respect to the entire
+$Z^{(k)}$ path. Hence $A_{k,j}$ is
+$\mathcal H_{k,j}$-measurable.
+
+By Assumption \ref{assimption:general assumption},
+$B^{(k)}$ is Brownian with respect to
+$(\mathcal F_t^{(k),+})$. Therefore
+$\Delta B_{k,j}$ is independent of
+$\mathcal F_{s_{k,j}}^{(k),+}$ and has conditional law
+$\mathcal N(0,\Delta t_N)$. The complete trajectory-level systems
+are independent across $k$, so $\Delta B_{k,j}$ is also
+independent of the sigma-field generated by all preceding
+trajectories. Consequently, it is independent of the join
+$\mathcal H_{k,j}$, and
+\[
+\mathbb E[\Delta B_{k,j}\mid\mathcal H_{k,j}]=0,
+\qquad
+\mathbb E[(\Delta B_{k,j})^2\mid\mathcal H_{k,j}]=\Delta t_N.
+\]
+Thus, with $U_{k,j}=\Delta B_{k,j}A_{k,j}$,
+\[
+\mathbb E[U_{k,j}\mid\mathcal H_{k,j}]=0,
+\qquad
+\mathbb E[U_{k,j}U_{k,j}^T\mid\mathcal H_{k,j}]
+=\Delta t_NA_{k,j}A_{k,j}^T.
+\]
+Moreover, $U_{k,j}$ is measurable with respect to the next
+sigma-field in the lexicographic filtration. Hence the
+flattened sequence $(U_i)_{i=1}^N$ is a martingale-difference
+array with the conditional moments required below.
+
+Define
+\[
+\widehat C_N
+=
+\frac1N\sum_{i=1}^N \Delta t_NA_iA_i^T.
+\]
+Since $\|A_i\|_\infty\lesssim \Delta t_N$,
+\[
+\|\Delta t_NA_iA_i^T\|_\infty\lesssim \Delta t_N^3.
+\]
+The exponential beta-mixing condition and the covariance
+inequality for bounded random variables imply,
+coordinatewise,
+\[
+\left\|
+\operatorname{Cov}
+(\Delta t_NA_iA_i^T,\Delta t_NA_{i+j}A_{i+j}^T)
+\right\|_2
+\lesssim
+\Delta t_N^6e^{-c_{\mathrm{mix}}(j-1)\Delta t_N},
+\qquad j\geq1.
+\]
+Because the $K$ trajectories are independent and $K$
+is fixed,
+\[
+\begin{aligned}
+\mathbb E\|\widehat C_N-\Delta t_NM_N\|_2^2
+&\lesssim
+\frac1N
+\left(
+\Delta t_N^6+
+\Delta t_N^6\sum_{j\geq1}
+e^{-c_{\mathrm{mix}}(j-1)\Delta t_N}
+\right)\\
+&\lesssim \frac{\Delta t_N^5}{N}.
+\end{aligned}
+\]
+Hence
+\[
+\|\widehat C_N-\Delta t_NM_N\|_2
+=
+O_P\left(\frac{\Delta t_N^{5/2}}{\sqrt N}\right).
+\]
+It follows that
+\[
+\begin{aligned}
+\|S_N(\widehat C_N-\Delta t_NM_N)S_N^T\|_2
+&=
+O_P\left(\frac1{\sqrt{N\Delta t_N}}\right)\\
+&=o_P(1),
+\end{aligned}
+\]
+where $N^{-3/8}=o(\Delta t_N)$ implies $N\Delta t_N\to\infty$.
+
+By the definition of $\sigma_N^2$,
+\[
+S_N\Omega_NS_N^T=I_{d_\theta}.
+\]
+Moreover, Lemma \ref{lemma:theta-score-moments} gives
+\[
+\begin{aligned}
+\|S_N(\Delta t_NM_N-\Omega_N)S_N^T\|_2
+&\lesssim \Delta t_N^{-3}\Delta t_N^{15/4}\\
+&=\Delta t_N^{3/4}\longrightarrow0.
+\end{aligned}
+\]
+Therefore,
+\[
+S_N\widehat C_NS_N^T
+\xrightarrow{P}I_{d_\theta}.
+\]
+This is the conditional variance convergence required
+by the multivariate martingale central limit theorem.
+
+\paragraph{Step 2: Conditional Lindeberg condition.}
+
+Since $\|A_i\|_\infty\lesssim \Delta t_N$ and
+$\|S_N\|_2\lesssim \Delta t_N^{-3/2}$,
+\[
+\|S_NU_i\|_2
+\lesssim \frac{|\Delta B_i|}{\sqrt{\Delta t_N}}.
+\]
+Conditionally on $\mathcal H_i$,
+$\Delta B_i/\sqrt{\Delta t_N}$ has the standard normal
+distribution. Thus, for every $\epsilon>0$,
+\[
+\begin{aligned}
+&\sum_{i=1}^N
+\mathbb E\left[
+\left\|\frac{S_NU_i}{\sqrt N}\right\|_2^2
+\mathbf 1\left\{
+\left\|\frac{S_NU_i}{\sqrt N}\right\|_2>\epsilon
+\right\}
+\,\middle|\,\mathcal H_i
+\right]\\
+&\qquad\leq
+C\mathbb E\left[
+Z^2\mathbf 1\{|Z|>c_\epsilon\sqrt N\}
+\right]
+\longrightarrow0,
+\end{aligned}
+\]
+where $Z\sim\mathcal N(0,1)$ and $c_\epsilon>0$
+does not depend on $N$.
+Therefore the conditional Lindeberg condition holds.
+
+The multivariate martingale central limit theorem yields
+\[
+\frac1{\sqrt N}\sum_{i=1}^N S_NU_i
+\xrightarrow{d}\mathcal N(0,I_{d_\theta}).
+\]
+
+\paragraph{Step 3: Negligibility of the quadrature remainder.}
+
+By Lemma \ref{lemma:bound of R} and the preceding moment
+bounds,
+\[
+\|V_i\|_\infty\lesssim \Delta t_N^2,
+\qquad
+\mathbb E_{P_N}\|V_i\|_2^2\lesssim \Delta t_N^{9/2}.
+\]
+For $j\geq1$, the covariance inequality and exponential
+mixing give
+\[
+\left\|\operatorname{Cov}(V_i,V_{i+j})\right\|_2
+\lesssim
+\min\left\{
+\Delta t_N^{9/2},
+\Delta t_N^4e^{-c_{\mathrm{mix}}(j-1)\Delta t_N}
+\right\}.
+\]
+
+Let
+\[
+m_N=
+\left\lceil
+C \Delta t_N^{-1}\log(1/\Delta t_N)
+\right\rceil,
+\]
+where $C$ is sufficiently large. For $1\leq j\leq m_N$,
+\[
+\sum_{j=1}^{m_N}
+\left\|\operatorname{Cov}(V_i,V_{i+j})\right\|_2
+\lesssim \Delta t_N^{7/2}\log(1/\Delta t_N).
+\]
+For $j>m_N$,
+\[
+\begin{aligned}
+\sum_{j>m_N}
+\left\|\operatorname{Cov}(V_i,V_{i+j})\right\|_2
+&\lesssim
+\Delta t_N^4\sum_{j>m_N}
+e^{-c_{\mathrm{mix}}(j-1)\Delta t_N}\\
+&\lesssim
+\Delta t_N^3e^{-c_{\mathrm{mix}}m_N\Delta t_N}\\
+&\lesssim \Delta t_N^{7/2}.
+\end{aligned}
+\]
+Including the variance at lag zero gives
+\[
+\sum_{j\geq0}
+\left\|\operatorname{Cov}(V_i,V_{i+j})\right\|_2
+\lesssim \Delta t_N^{7/2}\log(1/\Delta t_N).
+\]
+Since the $K$ trajectories are independent,
+\[
+\begin{aligned}
+&\mathbb E\left\|
+\frac1{\sqrt N}\sum_{i=1}^N
+S_N(V_i-\mathbb E_{P_N}V_i)
+\right\|_2^2\\
+&\qquad\lesssim
+\|S_N\|_2^2\Delta t_N^{7/2}\log(1/\Delta t_N)\\
+&\qquad\lesssim
+\Delta t_N^{1/2}\log(1/\Delta t_N)
+\longrightarrow0.
+\end{aligned}
+\]
+Thus
+\[
+\frac1{\sqrt N}\sum_{i=1}^N
+S_N(V_i-\mathbb E_{P_N}V_i)
+=o_P(1).
+\]
+
+Finally, since
+$\mathbb E_{P_N}[A_i\mid Z_{\mathrm{obs},i}]=0$,
+\[
+\mathbb E_{P_N}[V_i]
+=
+\mathbb E_{P_N}[R_iA_i].
+\]
+The third-order bias assumption gives
+\[
+\|\mathbb E_{P_N}[V_i]\|_2\lesssim \Delta t_N^3.
+\]
+Hence
+\[
+\begin{aligned}
+\left\|
+\frac1{\sqrt N}\sum_{i=1}^N
+S_N\mathbb E_{P_N}[V_i]
+\right\|_2
+&\lesssim
+\sqrt N \Delta t_N^{-3/2}\Delta t_N^3\\
+&=\sqrt{N\Delta t_N^3}\longrightarrow0,
+\end{aligned}
+\]
+where $\Delta t_N=o(N^{-1/3})$ was used. We have proved
+\[
+\frac1{\sqrt N}\sum_{i=1}^N S_NV_i=o_P(1).
+\]
+
+Combining this with the martingale central limit theorem
+for $U_i$ proves
+\[
+\frac1{\sqrt N}\sum_{i=1}^N
+\sigma_N^{-1}J_N^{-1}\psi_0(W_i;\theta_0)
+\xrightarrow{d}\mathcal N(0,I_{d_\theta}).
+\]
+\end{proof}
+
+
+\begin{lemma}[Empirical-process remainder at the final iterate]
+\label{lemma:theta-empirical-remainder}
+Suppose Assumption \ref{assump:Strict Stationarity} and
+Assumption \ref{assimption:general assumption} hold.
+Then
+\[
+\boxed{
+\begin{aligned}
+&\left\|
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right]
+\right\|_2\\
+&\qquad=o_P(N^{-1/2}\Delta t_N^{3/2}).
+\end{aligned}
+}
+\]
+\end{lemma}
+
+\begin{proof}
+By Lemma \ref{lemma:bound of e_T},
+\[
+\|\hat\theta_T-\theta_0\|_2
+=
+O_P(N^{-1/2}\Delta t_N^{-1/2}).
+\]
+The lower step-size condition $N^{-3/8}=o(\Delta t_N)$ implies
+\[
+\frac{\|\hat\theta_T-\theta_0\|_2}{N^{-1/4}}
+=
+O_P(N^{-1/4}\Delta t_N^{-1/2})
+=o_P(1).
+\]
+Hence
+\[
+\Pr\left(
+\|\hat\theta_T-\theta_0\|_2\leq N^{-1/4}
+\right)\longrightarrow1.
+\]
+
+Choose
+\[
+b_N=
+\left\lceil
+\frac{2\log N}{c_{\mathrm{mix}}\Delta t_N}
+\right\rceil+1,
+\qquad
+u_N=(b_N(\log N)^2)^{1/32}.
+\]
+As shown in the proof of Lemma
+\ref{lemma:local empirical process around theta0},
+\[
+Q_N=O((\log N)^{-2}).
+\]
+By Assumption \ref{assimption:general assumption},
+the terminal iterate belongs to
+$\Theta_{k,N}^{\mathrm{good}}$ for every $k$ with
+probability tending to one.
+
+Apply Lemma
+\ref{lemma:local empirical process around theta0}
+with the deterministic radius $r=N^{-1/4}$.
+Since $K$ is fixed, we obtain
+\[
+\begin{aligned}
+&\left\|
+\frac1K\sum_{k=1}^K
+\frac1{\sqrt n}
+\mathbb G_{n,k}
+\left[
+\psi(W;\hat\theta_T,\hat\eta_{k,T})
+-\psi_0(W;\theta_0)
+\right]
+\right\|_2\\
+&\quad=
+O_P\left(
+\frac{\Delta t_N^{3/2}}{\sqrt N}
+\left[
+N^{-1/4}\sqrt{b_Nu_N}
++
+\sqrt{b_N}
+\left(\frac N{b_N}\right)^{-31/64}u_N
+\right]
+\right).
+\end{aligned}
+\]
+
+It remains to show that the expression in square brackets
+tends to zero. Since
+\[
+b_N\asymp \Delta t_N^{-1}\log N,
+\qquad
+u_N=(b_N(\log N)^2)^{1/32},
+\]
+we have
+\[
+\sqrt{b_Nu_N}
+\lesssim
+\Delta t_N^{-33/64}(\log N)^{35/64},
+\]
+and
+\[
+\sqrt{b_N}
+\left(\frac N{b_N}\right)^{-31/64}u_N
+\lesssim
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}.
+\]
+Consequently,
+\[
+\begin{aligned}
+N^{-1/4}\sqrt{b_Nu_N}
+&\lesssim
+N^{-1/4}\Delta t_N^{-33/64}
+(\log N)^{35/64}\\
+&=
+o\left(
+N^{-29/512}(\log N)^{35/64}
+\right)\\
+&=o(1),
+\end{aligned}
+\]
+where $N^{-3/8}=o(\Delta t_N)$ was used. Similarly,
+\[
+\begin{aligned}
+&\sqrt{b_N}
+\left(\frac N{b_N}\right)^{-31/64}u_N\\
+&\quad\lesssim
+N^{-31/64}\Delta t_N^{-65/64}
+(\log N)^{69/64}\\
+&\quad=
+o\left(
+N^{-53/512}(\log N)^{69/64}
+\right)\\
+&\quad=o(1).
+\end{aligned}
+\]
+Thus the expression in square brackets converges to zero,
+which proves the lemma.
+\end{proof}
+
+\bibliographystyle{jmlr2e}
+\bibliography{article}
+
+\end{document}

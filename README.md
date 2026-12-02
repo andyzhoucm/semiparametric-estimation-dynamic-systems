@@ -1,13 +1,9 @@
 # Semiparametric estimation for dynamic systems
 
-This repository contains the reproducible code and compact final summaries for the nonlinear scalar-Y, scalar-D, two-relevant-Z DML experiment.
+This repository contains the paper and a collection of dynamic DML experiments. The current compact reference result is the nonlinear scalar-Y, scalar-D, two-relevant-Z experiment in `experiments/scalar_y_z2/` and `results/scalar_y_z2_R50/`. It is one experiment in the broader project, not the whole project.
 
-The archived experiment used five sample sizes (`N=2000, 5000, 7000, 10000, 20000`) and 50 independent Monte Carlo replications per size. Each replication generated two independent trajectories, used simulator step `h/10`, and selected nuisance epochs using the opposite trajectory as specified in the experiment protocol. The repository contains summaries and figures only; raw trajectories and intermediate per-replication files remain on the experiment machine and are intentionally excluded.
+The paper source is [`paper/article.tex`](paper/article.tex). Agent handoff instructions, completed experiments, results, open problems, and the experiment log are in [`AGENTS.md`](AGENTS.md).
 
-Run a new experiment with:
+Raw trajectories and intermediate per-replication artifacts remain outside Git. The repository stores final summaries, reports, figures, code, configuration, and provenance-level metadata.
 
-```bash
-python experiments/scalar_y_z2/monte_carlo.py --workers 16 --repetitions 50
-```
-
-See `results/scalar_y_z2_R50/summary.csv` and the reports for percentage parameter errors and normality diagnostics.
+Install dependencies with `pip install -r requirements.txt`. A new Monte Carlo run should write to a new output directory and must not overwrite the archived summaries.
