@@ -1,0 +1,7 @@
+numpy>=2.0
+numba>=0.61
+scipy>=1.14
+matplotlib>=3.9
+pandas>=2.2
+scikit-learn>=1.5
+torch>=2.5
