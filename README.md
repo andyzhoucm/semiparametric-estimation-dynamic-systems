@@ -41,3 +41,7 @@ The paper source is [`paper/article.tex`](paper/article.tex). It develops an ort
 Install dependencies with `pip install -r requirements.txt`. Raw trajectories and intermediate per-replication artifacts remain outside Git. The repository stores compact summaries, reports, figures, code, configuration, and provenance-level metadata. New Monte Carlo runs should write to a fresh output directory rather than overwrite archived results.
 
 Project handoff notes, experiment records, and open diagnostics are maintained in [`AGENTS.md`](AGENTS.md).
+
+## HVAC archives
+
+`old_HAVC/` records the completed three-seed BESTEST Air comparison and its final metrics. `new_HAVC/` contains the code and configurations for the pending 5-second left-endpoint Euler Stage 2 experiment; it is intentionally result-free until execution on the A800 machine. See each directory's README for the full setting and the precise difference between the two experiments.
