@@ -1,0 +1,203 @@
+{
+  "case": "bestest_air",
+  "fmu": "../simulators/boptest/upstream/testcases/bestest_air/models/wrapped.fmu",
+  "seed": 20261127,
+  "windows_min": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      2,
+      5
+    ],
+    [
+      5,
+      10
+    ],
+    [
+      10,
+      20
+    ],
+    [
+      20,
+      30
+    ]
+  ],
+  "environments": [
+    {
+      "id": "feb05_09",
+      "day_of_year": 36,
+      "t0_hour": 9
+    },
+    {
+      "id": "feb06_09",
+      "day_of_year": 37,
+      "t0_hour": 9
+    },
+    {
+      "id": "feb15_09",
+      "day_of_year": 46,
+      "t0_hour": 9
+    },
+    {
+      "id": "feb17_09",
+      "day_of_year": 48,
+      "t0_hour": 9
+    },
+    {
+      "id": "mar02_09",
+      "day_of_year": 61,
+      "t0_hour": 9
+    },
+    {
+      "id": "apr03_09",
+      "day_of_year": 93,
+      "t0_hour": 9
+    },
+    {
+      "id": "apr13_09",
+      "day_of_year": 103,
+      "t0_hour": 9
+    },
+    {
+      "id": "nov14_09",
+      "day_of_year": 318,
+      "t0_hour": 9
+    },
+    {
+      "id": "nov22_09",
+      "day_of_year": 326,
+      "t0_hour": 9
+    },
+    {
+      "id": "nov23_09",
+      "day_of_year": 327,
+      "t0_hour": 9
+    },
+    {
+      "id": "dec07_09",
+      "day_of_year": 341,
+      "t0_hour": 9
+    },
+    {
+      "id": "dec08_09",
+      "day_of_year": 342,
+      "t0_hour": 9
+    },
+    {
+      "id": "dec14_09",
+      "day_of_year": 348,
+      "t0_hour": 9
+    },
+    {
+      "id": "feb05_05",
+      "day_of_year": 36,
+      "t0_hour": 5,
+      "doses": [
+        {
+          "id": "low",
+          "fan": 0.29,
+          "supply_C": 20.0
+        },
+        {
+          "id": "medium",
+          "fan": 0.35,
+          "supply_C": 21.0
+        },
+        {
+          "id": "high",
+          "fan": 0.42,
+          "supply_C": 22.0
+        },
+        {
+          "id": "fan_high",
+          "fan": 0.42,
+          "supply_C": 20.5
+        }
+      ]
+    },
+    {
+      "id": "dec08_05",
+      "day_of_year": 342,
+      "t0_hour": 5,
+      "doses": [
+        {
+          "id": "low",
+          "fan": 0.29,
+          "supply_C": 20.0
+        },
+        {
+          "id": "medium",
+          "fan": 0.35,
+          "supply_C": 21.0
+        },
+        {
+          "id": "high",
+          "fan": 0.42,
+          "supply_C": 22.0
+        },
+        {
+          "id": "fan_high",
+          "fan": 0.42,
+          "supply_C": 20.5
+        }
+      ]
+    }
+  ],
+  "warmup_days": 3,
+  "warmup_step_s": 300,
+  "pre_t0_min": 60,
+  "post_t0_min": 90,
+  "steps_s": [
+    5
+  ],
+  "primary_step_s": 5,
+  "fit_interval_s": 30,
+  "fit_start_min": -30,
+  "fit_end_min": 30,
+  "repeats": 2,
+  "doses": [
+    {
+      "id": "low",
+      "fan": 0.36,
+      "supply_C": 25.0
+    },
+    {
+      "id": "medium",
+      "fan": 0.42,
+      "supply_C": 26.0
+    },
+    {
+      "id": "high",
+      "fan": 0.48,
+      "supply_C": 27.0
+    },
+    {
+      "id": "fan_high",
+      "fan": 0.48,
+      "supply_C": 25.5
+    }
+  ],
+  "cp_J_kgK": 1006.0,
+  "medium": {
+    "T_ref_K": 273.15,
+    "cp_air_J_kgK": 1006.0,
+    "cp_steam_J_kgK": 1860.0,
+    "h_fg_J_kg": 2501014.5
+  },
+  "tolerance": 1e-08,
+  "validation": {
+    "supply_K": 1e-07,
+    "enthalpy_W": 1e-06,
+    "state_atol": 1e-10,
+    "environment_atol": 1e-09,
+    "cooling_W": 1e-06
+  },
+  "confidence_level": 0.95,
+  "model": "instantaneous_plus_six_lags"
+}

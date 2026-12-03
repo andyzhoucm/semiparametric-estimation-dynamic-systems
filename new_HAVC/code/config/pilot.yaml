@@ -1,0 +1,90 @@
+{
+  "case": "bestest_air",
+  "fmu": "../simulators/boptest/upstream/testcases/bestest_air/models/wrapped.fmu",
+  "seed": 20261127,
+  "windows_min": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      2,
+      5
+    ],
+    [
+      5,
+      10
+    ],
+    [
+      10,
+      20
+    ],
+    [
+      20,
+      30
+    ]
+  ],
+  "environments": [
+    {
+      "id": "jan20_cloudier",
+      "day_of_year": 20,
+      "t0_hour": 9
+    },
+    {
+      "id": "jan21_sunnier",
+      "day_of_year": 21,
+      "t0_hour": 9
+    }
+  ],
+  "warmup_days": 3,
+  "warmup_step_s": 300,
+  "pre_t0_min": 60,
+  "post_t0_min": 90,
+  "steps_s": [
+    5,
+    10,
+    30
+  ],
+  "primary_step_s": 5,
+  "fit_interval_s": 30,
+  "fit_start_min": -30,
+  "fit_end_min": 30,
+  "repeats": 2,
+  "doses": [
+    {
+      "id": "low",
+      "fan": 0.36,
+      "supply_C": 25.0
+    },
+    {
+      "id": "medium",
+      "fan": 0.42,
+      "supply_C": 26.0
+    },
+    {
+      "id": "high",
+      "fan": 0.48,
+      "supply_C": 27.0
+    }
+  ],
+  "cp_J_kgK": 1006.0,
+  "medium": {
+    "T_ref_K": 273.15,
+    "cp_air_J_kgK": 1006.0,
+    "cp_steam_J_kgK": 1860.0,
+    "h_fg_J_kg": 2501014.5
+  },
+  "tolerance": 1e-08,
+  "validation": {
+    "supply_K": 1e-07,
+    "enthalpy_W": 1e-06,
+    "state_atol": 1e-10,
+    "environment_atol": 1e-09,
+    "cooling_W": 1e-06
+  },
+  "confidence_level": 0.95
+}

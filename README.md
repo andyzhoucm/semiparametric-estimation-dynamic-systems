@@ -45,3 +45,5 @@ Project handoff notes, experiment records, and open diagnostics are maintained i
 ## HVAC archives
 
 `old_HAVC/` records the completed three-seed BESTEST Air comparison and its final metrics. `new_HAVC/` contains the code and configurations for the pending 5-second left-endpoint Euler Stage 2 experiment; it is intentionally result-free until execution on the A800 machine. See each directory's README for the full setting and the precise difference between the two experiments.
+
+For an AI/operator taking over the HVAC project, start with the complete [Stage 1/Stage 2 protocol](old_HAVC/README.md) and [5-second Euler execution handoff](new_HAVC/README.md). They include the exact BESTEST Air FMU identity, actual variable reads, paired calibration, data generation, per-seed references, fold limitations and commands. No simulator run or training is started by cloning or configuring the project.

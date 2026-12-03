@@ -24,6 +24,8 @@ from src.stage2.dml import D, NAMES, ROOT, tokens, weights
 def transform(run):
     """Make paper I1(f) trapezoids and I2(gradient) left Euler labels."""
     cfg = json.loads((run/'config.yaml').read_text())
+    if cfg['step_s'] != 5 or cfg['fit_interval_s'] != 5:
+        raise ValueError('This experiment requires 5-second observations AND identification intervals')
     for trace in cfg['trajectories']:
         folder = run/'raw'/trace['id']
         obs = pd.read_csv(folder/'observations.csv.gz', float_precision='round_trip')
@@ -49,10 +51,10 @@ def transform(run):
         raw['fold'] = int(trace['fold'])
         raw.to_csv(folder/'intervals.csv.gz', index=False)
     (run/'integration.json').write_text(json.dumps({
-        'gradient_operator':'left-endpoint Euler, 30-second interval; endpoint value from 5-second observations',
-        'structural_f_operator':'trapezoidal I1 from the paper, using 30-second interval endpoints',
+        'gradient_operator':f'left-endpoint Euler, {cfg["fit_interval_s"]}-second interval',
+        'structural_f_operator':'left-endpoint Euler when --all-left (default); F_* trapezoid columns are unused',
         'lag_reconstruction':'piecewise-linear Q between 5-second observations; causal lag means evaluated at interval endpoints',
-        'fold_unit':'complete one-day trajectory files; source FMU state is continuous across adjacent days',
+        'fold_unit':'individually initialized and warmed one-day FMU trajectories; no state carried between days',
         'fold_trajectories':{str(k):[t['id'] for t in cfg['trajectories'] if int(t['fold'])==k] for k in (0,1)},
     },indent=2)+'\n')
 
@@ -88,7 +90,7 @@ def fit(run, g_dir, out, rc, all_left=False):
         raise ValueError('G output shape mismatch')
 
     out.mkdir(parents=True,exist_ok=False)
-    (out/'plan.json').write_text(json.dumps(dict(algorithm='paper iterative orthogonal score; I1 trapezoid for f, I2 left Euler for gradient',
+    (out/'plan.json').write_text(json.dumps(dict(algorithm='iterative orthogonal score; both f and gradient left Euler' if all_left else 'mixed integration',
         all_left_override=bool(all_left),
         integration=json.loads((run/'integration.json').read_text()),folds=[m for m,*_ in splits],refit_config=rc,
         rows=len(y),trajectory_counts={str(k):len(set(data.loc[fold==k,'trajectory'])) for k in (0,1)},
@@ -155,16 +157,16 @@ def fit(run, g_dir, out, rc, all_left=False):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--seed',type=int,required=True)
-    p.add_argument('--suite',type=Path,default=ROOT/'runs/euler_repo_left_20261202')
+    p.add_argument('--suite',type=Path,default=ROOT/'configs')
     p.add_argument('--run',type=Path)
     p.add_argument('--transform',action='store_true')
     p.add_argument('--g-only',action='store_true')
     p.add_argument('--fit',action='store_true')
     p.add_argument('--label',default='repo_paper_i1trap_i2left')
     p.add_argument('--g-label',default='g_left_euler')
-    p.add_argument('--all-left',action='store_true')
+    p.add_argument('--all-left',action='store_true',default=True)
     a=p.parse_args()
-    run=a.run if a.run is not None else ROOT/'runs'/f'euler_repo_left_20261202_seed{a.seed}'
+    run=a.run if a.run is not None else ROOT/'runs'/f'euler5_dt5_20261202_seed{a.seed}'
     if a.transform: transform(run)
     gcfg=a.suite/f'seed{a.seed}'/'g.json'
     if a.g_only:
@@ -173,7 +175,7 @@ def main():
     if a.fit:
         g_dir=run/'results/nuisance'/a.g_label
         rc=json.loads((a.suite/f'seed{a.seed}'/'dml.json').read_text())
-        rc['source_folds']=[[0],[1]]; rc['device']='cpu'
+        rc['source_folds']=[[0],[1]]
         fit(run,g_dir,run/'results/fits'/a.label,rc,all_left=a.all_left)
 
 
