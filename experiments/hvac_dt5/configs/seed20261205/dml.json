@@ -1,0 +1,37 @@
+{
+  "seed": 20261205,
+  "initial_K_J": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "source_folds": [
+    [
+      0
+    ],
+    [
+      1
+    ]
+  ],
+  "validation_day_offsets": [
+    1,
+    2
+  ],
+  "validation_purge_seconds": 3600,
+  "score_patience": 3,
+  "round_safety_limit": 30,
+  "nuisance_max_epochs": 12,
+  "nuisance_patience": 3,
+  "nuisance_batch_size": 256,
+  "nuisance_learning_rate": 0.00015,
+  "nuisance_weight_decay": 0.001,
+  "nuisance_min_delta": 1e-05,
+  "bootstrap_draws": 2000,
+  "cpu_threads_per_fold": 2,
+  "device": "cuda",
+  "validation_mode": "one_whole_day"
+}

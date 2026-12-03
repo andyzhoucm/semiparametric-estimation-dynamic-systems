@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-03",
+  "primary_seeds": [
+    20261130,
+    20261201,
+    20261203,
+    20261204,
+    20261205
+  ],
+  "low_data_comparator_seed": 20261202,
+  "eligibility": {
+    "minimum_heating_rows": 44000,
+    "rule": "Append 7 consecutive independently initialized one-day trajectories until aggregate active-heating rows reach threshold. Freeze before fitting.",
+    "new_seed_start_days": {
+      "20261203": 25,
+      "20261204": 54,
+      "20261205": 320
+    },
+    "no_parameter_error_selection": true
+  },
+  "methods": [
+    "iterative_dml_dt5_all_left",
+    "plr2018_single_step_dt5",
+    "neural_ode_trajectory_mse"
+  ],
+  "reference": "Matching seed Stage 1 calibration with 5-second responses and left-Euler design, candidate not physical truth",
+  "limitations": [
+    "Original first two datasets preexist and their errors are known; selected here on data-count criterion requested by user, not prospectively randomized",
+    "New data eligibility is based on data counts only; different durations/calendar blocks remain a potential confound",
+    "Deterministic FMU and shared weather year do not supply independent stochastic Monte Carlo trials"
+  ]
+}

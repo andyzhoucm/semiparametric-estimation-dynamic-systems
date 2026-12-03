@@ -1,7 +1,0 @@
-numpy
-pandas
-scipy
-matplotlib
-torch
-xgboost
-# For FMU generation: conda-forge pyfmi=2.14.1 (install separately)

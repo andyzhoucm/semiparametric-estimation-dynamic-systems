@@ -1,0 +1,57 @@
+[
+  {
+    "seed": 20261130,
+    "heating_rows": 46040,
+    "days": 7,
+    "left_euler_design_exact": true,
+    "G_OOF_alignment": true,
+    "split_disjoint": true,
+    "score_selection_verified": true,
+    "PLR_normal_equation_score": 1.6991626219731252e-13,
+    "neural_epochs": 150
+  },
+  {
+    "seed": 20261201,
+    "heating_rows": 44526,
+    "days": 7,
+    "left_euler_design_exact": true,
+    "G_OOF_alignment": true,
+    "split_disjoint": true,
+    "score_selection_verified": true,
+    "PLR_normal_equation_score": 8.268561579240993e-14,
+    "neural_epochs": 150
+  },
+  {
+    "seed": 20261203,
+    "heating_rows": 70928,
+    "days": 14,
+    "left_euler_design_exact": true,
+    "G_OOF_alignment": true,
+    "split_disjoint": true,
+    "score_selection_verified": true,
+    "PLR_normal_equation_score": 4.845807844070763e-14,
+    "neural_epochs": 150
+  },
+  {
+    "seed": 20261204,
+    "heating_rows": 65433,
+    "days": 14,
+    "left_euler_design_exact": true,
+    "G_OOF_alignment": true,
+    "split_disjoint": true,
+    "score_selection_verified": true,
+    "PLR_normal_equation_score": 2.721048404292707e-14,
+    "neural_epochs": 150
+  },
+  {
+    "seed": 20261205,
+    "heating_rows": 79970,
+    "days": 21,
+    "left_euler_design_exact": true,
+    "G_OOF_alignment": true,
+    "split_disjoint": true,
+    "score_selection_verified": true,
+    "PLR_normal_equation_score": 6.948107167166315e-15,
+    "neural_epochs": 150
+  }
+]

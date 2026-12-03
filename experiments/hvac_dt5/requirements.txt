@@ -1,0 +1,7 @@
+numpy
+pandas
+scipy
+matplotlib
+torch
+xgboost
+# FMU generation: install conda-forge pyfmi=2.14.1 and legacy libgfortran4 runtime.

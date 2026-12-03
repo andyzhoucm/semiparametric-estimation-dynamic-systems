@@ -25,7 +25,7 @@ def one(N, rep):
     cfg.update(
         N=N,
         h=0.01 * (N / 2000) ** (-0.34),
-        seed=2026 + rep * 100000 + {2000: 0, 5000: 10000, 7000: 20000, 10000: 30000, 20000: 40000}[N],
+        seed=2026 + rep * 100000 + {2000: 0, 5000: 10000, 7000: 2 * 10000, 10000: 30000}[N],
         replication=rep,
         iterations=10,
         early_stopping_patience=3,
@@ -206,7 +206,7 @@ def main():
     root = ROOT / "results"
     root.mkdir(exist_ok=True)
     manifest = dict(
-        N=[2000,5000,7000,10000,20000],
+        N=[2000,5000,7000,10000],
         fold_design="Independent C1 D/Z and Y trajectories, SeedSequence([seed,fold_id]), burn-in=20",
         nuisance_epoch_selection="Full other trajectory trains; evaluation trajectory selects epoch and supplies score",
         replications=args.repetitions,

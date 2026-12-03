@@ -1,0 +1,16 @@
+seed,method,heating_rows,record_days,error_pct,reference,reference_status,rounds,selected_round,condition,rank,linear_solves,score_L2,epochs_run,best_epoch,train_windows,validation_windows
+20261130,Iterative DML,46040,7,5.913343421183933,/root/stage1_left_euler_20261203/code_left5/runs/left_euler_20261130/results/reference_candidate.json,awaiting_review,11.0,8.0,696.5825612122298,,,,,,,
+20261130,Single-step DML,46040,7,47.09473544219419,/root/stage1_left_euler_20261203/code_left5/runs/left_euler_20261130/results/reference_candidate.json,awaiting_review,,,,7.0,1.0,1.6991626219731252e-13,,,,
+20261130,Neural ODE MSE,46040,7,78.36394630399774,/root/stage1_left_euler_20261203/code_left5/runs/left_euler_20261130/results/reference_candidate.json,awaiting_review,,,,,,,150.0,149.0,722.0,40.0
+20261201,Iterative DML,44526,7,4.744053270486881,/root/stage1_left_euler_20261203/code_left5/runs/left_euler_20261201/results/reference_candidate.json,awaiting_review,16.0,13.0,728.6144503942879,,,,,,,
+20261201,Single-step DML,44526,7,61.05033729429546,/root/stage1_left_euler_20261203/code_left5/runs/left_euler_20261201/results/reference_candidate.json,awaiting_review,,,,7.0,1.0,8.268561579240993e-14,,,,
+20261201,Neural ODE MSE,44526,7,79.32929384158692,/root/stage1_left_euler_20261203/code_left5/runs/left_euler_20261201/results/reference_candidate.json,awaiting_review,,,,,,,150.0,150.0,708.0,30.0
+20261203,Iterative DML,70928,14,11.836377472199551,/root/stage1_left_euler_extension_20261203/references/seed20261203.json,awaiting_review,12.0,9.0,509.81274341289486,,,,,,,
+20261203,Single-step DML,70928,14,20.062289015190157,/root/stage1_left_euler_extension_20261203/references/seed20261203.json,awaiting_review,,,,7.0,1.0,4.845807844070763e-14,,,,
+20261203,Neural ODE MSE,70928,14,70.17978775090657,/root/stage1_left_euler_extension_20261203/references/seed20261203.json,awaiting_review,,,,,,,150.0,149.0,1101.0,68.0
+20261204,Iterative DML,65433,14,21.680499955127797,/root/stage1_left_euler_extension_20261203/references/seed20261204.json,awaiting_review,9.0,6.0,244.53712338301298,,,,,,,
+20261204,Single-step DML,65433,14,48.34011133622571,/root/stage1_left_euler_extension_20261203/references/seed20261204.json,awaiting_review,,,,7.0,1.0,2.721048404292707e-14,,,,
+20261204,Neural ODE MSE,65433,14,75.0887255338157,/root/stage1_left_euler_extension_20261203/references/seed20261204.json,awaiting_review,,,,,,,150.0,148.0,831.0,251.0
+20261205,Iterative DML,79970,21,5.737040342368204,/root/stage1_left_euler_extension_20261203/references/seed20261205.json,awaiting_review,17.0,14.0,291.00796937669816,,,,,,,
+20261205,Single-step DML,79970,21,78.952615429562,/root/stage1_left_euler_extension_20261203/references/seed20261205.json,awaiting_review,,,,7.0,1.0,6.948107167166315e-15,,,,
+20261205,Neural ODE MSE,79970,21,69.37805619159924,/root/stage1_left_euler_extension_20261203/references/seed20261205.json,awaiting_review,,,,,,,150.0,149.0,1262.0,56.0
