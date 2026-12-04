@@ -1,0 +1,30 @@
+[
+  {
+    "N": 2000,
+    "replications": 50,
+    "source_sha256_verified": true,
+    "baseline_theta_matches": true,
+    "all_exact_roots_residual_below_1e8": true
+  },
+  {
+    "N": 5000,
+    "replications": 50,
+    "source_sha256_verified": true,
+    "baseline_theta_matches": true,
+    "all_exact_roots_residual_below_1e8": true
+  },
+  {
+    "N": 7000,
+    "replications": 50,
+    "source_sha256_verified": true,
+    "baseline_theta_matches": true,
+    "all_exact_roots_residual_below_1e8": true
+  },
+  {
+    "N": 10000,
+    "replications": 50,
+    "source_sha256_verified": true,
+    "baseline_theta_matches": true,
+    "all_exact_roots_residual_below_1e8": true
+  }
+]
