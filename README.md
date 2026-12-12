@@ -19,3 +19,7 @@ Use `experiments/hvac_dt5/code/prepare_suite.py` to create a fresh external work
 The Stage 1 references are calibration candidates marked `awaiting_review`, not verified physical truth. The five HVAC configurations share a deterministic simulator/weather year and are not iid Monte Carlo replications.
 
 Install dependencies with `pip install -r requirements.txt` for the scalar experiment. HVAC runtime dependencies and FMU installation are documented in `experiments/hvac_dt5/README.md`.
+
+## Pending experiments
+
+See the [server handoff](experiments/pending/SERVER_PROMPT.md) and [protocol](experiments/pending/README.md) for the new simulations and seven-configuration HVAC benchmark. The archived results above predate this protocol.

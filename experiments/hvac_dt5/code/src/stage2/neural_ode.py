@@ -141,7 +141,7 @@ def execute(run, rc, epochs=150):
     for epoch in range(1,epochs+1):
         model.train()
         total=0.
-        for index in train[torch.randperm(len(train),device='cuda')].split(64):
+        for index in train[torch.randperm(len(train),device=device)].split(64):
             optimizer.zero_grad(set_to_none=True)
             loss=(rollout(index)-arrays['target'][index]).square().mean()
             if not torch.isfinite(loss):
