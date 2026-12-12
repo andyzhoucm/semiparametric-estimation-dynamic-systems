@@ -1,5 +1,7 @@
 # HVAC strict 5-second left-Euler experiment
 
+安装与自检见 [根 README](../../README.md)。新模拟、拟合及评估用 `dml-train`，仅 FMU 采集使用 `dml-fmu`。运行命令见 [服务器指令](../pending/SERVER_PROMPT.md)。
+
 This is the retained HVAC experiment. Historical HVAC directories were removed from the repository.
 
 Stage 1 calibrates seven coefficients from paired A/B BESTEST Air interventions using 5-second observations and strict left-endpoint Euler response integrals. Stage 2 records independently initialized and warmed natural thermostat days, filters active-heating intervals, and uses the same 5-second left-endpoint design for structural and gradient terms. See [STAGE1.md](STAGE1.md) for calibration details.

@@ -1,5 +1,7 @@
 # 待补实验 · v1
 
+安装与自检见 [根 README](../../README.md)。新模拟、拟合及评估用 `dml-train`，仅 FMU 采集使用 `dml-fmu`。运行命令见 [服务器指令](../pending/SERVER_PROMPT.md)。
+
 完整服务器任务见 [SERVER_PROMPT.md](SERVER_PROMPT.md)。本目录用于新实验，不会读取旧标量模拟的结果。主比较按相同 DGP、相同轨迹、相同外层评估折进行。不要将旧 R50 的误差和这里的输出拼成同一张表。
 
 ## 常用命令

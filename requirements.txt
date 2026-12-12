@@ -1,7 +1,5 @@
-numpy>=2.0
+# All training, diagnostics and plotting. See README.md for CUDA and FMU collection.
+-r envs/requirements-cpu.txt
 numba>=0.61
-scipy>=1.14
-matplotlib>=3.9
-pandas>=2.2
-scikit-learn>=1.5
 torch>=2.5
+xgboost>=2.0

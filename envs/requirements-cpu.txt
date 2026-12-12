@@ -1,0 +1,6 @@
+# Pending SDE suite and HVAC fit/evaluate. Target Python 3.11 or 3.12.
+numpy>=2.0,<2.4
+scipy>=1.14,<1.18
+matplotlib>=3.9,<3.11
+pandas>=2.2,<3
+scikit-learn>=1.5,<1.9

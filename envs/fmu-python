@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Bind the legacy Fortran library only for the FMU interpreter and its children.
+set -eu
+if [[ -n "${FMUPY:-}" ]]; then
+    interpreter="$FMUPY"
+else
+    interpreter="$(conda run -n dml-fmu python -c 'import sys; print(sys.executable)')"
+fi
+if [[ ! -x "$interpreter" ]]; then
+    echo "Set FMUPY to a working absolute PyFMI Python path." >&2
+    exit 1
+fi
+prefix="$(dirname "$(dirname "$interpreter")")"
+legacy="${FORTRAN_PREFIX:-$HOME/.dml-fortran}"
+export LD_LIBRARY_PATH="$legacy/lib:$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$interpreter" "$@"

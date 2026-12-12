@@ -1,0 +1,12 @@
+name: dml-fmu
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python>=3.10,<3.13
+  - pip
+  - pyfmi=2.14.1
+  - numpy
+  - scipy
+  - pandas>=2,<3
+  - matplotlib-base

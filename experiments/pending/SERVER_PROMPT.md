@@ -4,9 +4,12 @@
 
 ## 1. 环境与模拟
 
-从仓库根目录执行。先确认工作区状态，干净时用 git pull --ff-only 同步。有本地修改时保护现场。使用已有 Python 3.11+ 科研环境，缺包时在独立环境装 requirements.txt。下面的 OUT 须位于仓库外，有持久存储空间。
+从仓库根目录执行。先确认工作区状态，干净时用 git pull --ff-only 同步。有本地修改时保护现场。先读根 README 的环境章节。优先复用通过自检的环境，否则按该章节新建 dml-train 和独立 dml-fmu。不要在 PyFMI 环境里安装训练依赖。若已有训练环境名称不同，请替换下方 dml-train。下面的 OUT 须位于仓库外，有持久存储空间。
 
 ```bash
+conda activate dml-train
+export MPLBACKEND=Agg
+python envs/check.py cpu
 export OUT="$HOME/dynamic_dml_pending_v1"
 mkdir -p "$OUT"
 git rev-parse HEAD > "$OUT/revision.txt"
@@ -25,13 +28,14 @@ bash experiments/pending/suite.sh "$OUT/sde" 4
 ```bash
 export HW="$OUT/hvac"
 export FMU=/root/boptest-simulator/testcases/bestest_air/models/wrapped.fmu
-export FMUPY="$(command -v python)"
-# 若 PyFMI 在另一环境，改为该环境的 Python 绝对路径
-"$FMUPY" -c "import pyfmi, scipy, pandas, matplotlib"
-python -c "import torch; print(torch.cuda.is_available())"
-# 仅首次准备，CPU 环境将 cuda 改成 cpu
-python experiments/hvac_dt5/code/prepare_suite.py --output "$HW" --fmu "$FMU" --device cuda
-"$FMUPY" experiments/pending/hvac.py collect "$HW"
+# 默认自动选择 dml-fmu。已有其他采集环境时设置 FMUPY 为其 Python 绝对路径。
+bash envs/fmu-python envs/check.py fmu --fmu "$FMU"
+bash envs/fmu-python -m pip freeze > "$OUT/fmu-environment.txt"
+python envs/check.py ode
+DEVICE=$(python -c "import torch; print('cuda' if torch.cuda.is_available() else 'cpu')")
+# 仅首次准备，后续沿用已验证的外部工作区
+python experiments/hvac_dt5/code/prepare_suite.py --output "$HW" --fmu "$FMU" --device "$DEVICE"
+bash envs/fmu-python experiments/pending/hvac.py collect "$HW"
 python experiments/pending/hvac.py fit "$HW"
 python experiments/pending/hvac.py ode "$HW"
 python experiments/pending/hvac.py evaluate "$HW"

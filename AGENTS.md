@@ -14,7 +14,7 @@ Added `experiments/scalar_y_z2/ldml_monte_carlo.py` and compact `results/scalar_
 
 ## 待执行 · 2026-12-12 补充实验
 
-服务器 Codex 请先读 [完整执行提示词](experiments/pending/SERVER_PROMPT.md) 和 [实验设计及限制](experiments/pending/README.md)。这是独立的新协议，正式实验尚未执行。原有 scalar R50、LDML R50 和五组 HVAC 表保留为历史记录。
+服务器 Codex 首先按 [根 README](README.md) 检查环境。训练和新 SDE 用 dml-train，真实 HVAC 采集用 `bash envs/fmu-python` 调用 dml-fmu。不要把 FMUPY 默认指向训练解释器。再读 [完整执行提示词](experiments/pending/SERVER_PROMPT.md) 和 [实验设计及限制](experiments/pending/README.md)。这是独立的新协议，正式实验尚未执行。原有 scalar R50、LDML R50 和五组 HVAC 表保留为历史记录。
 
 - [ ] 仓库根目录运行 `python experiments/pending/check.py`。从 `bash experiments/pending/suite.sh "$HOME/dynamic_dml_pending_v1/sde" 4` 启动 CPU 模拟，已有 cell 自动跳过。
 - [ ] scalar 每格 50 次，核对公平比较、分量 RMSE、W2、SE 和探索性覆盖率。initial 和 hybrid 各 20 次，检查初值、终止分数与机理重叠。
